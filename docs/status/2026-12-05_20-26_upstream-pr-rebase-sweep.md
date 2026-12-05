@@ -267,3 +267,5 @@ Fix: `object.ParseFailure(err, usage, finishReason) *fantasy.NoObjectGeneratedEr
 | jj `local-memory` bookmark | moved off #434's chain onto `main@upstream` — the hazard in section (d)/item 3 is closed |
 
 Open deviation worth knowing: the `art-fantasy` checkout's own git `main` is still at `628095a` (three unpushed commits), so it now diverges from the fork's `main`. It was left untouched rather than reset, per the never-reset rule; reconcile it explicitly when it matters (the commits are preserved on `enable-dupl-linter`).
+
+**Correction (2026-12-06 00:12, inline).** The paragraph above is wrong about the checkout: `main` is `28d60cb`, and the `628095a` tip (the three dupl-stack commits) belongs to branch `enable-dupl-linter`, which is what HEAD pointed at. The reconcile left both pointers untouched; the checkout now sits on `local-memory` tracking `fork/local-memory`.

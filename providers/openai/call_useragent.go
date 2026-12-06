@@ -17,6 +17,7 @@ func callUARequestOptions(call fantasy.Call) []option.RequestOption {
 	if ua, ok := httpheaders.CallUserAgent(call.UserAgent); ok {
 		return []option.RequestOption{option.WithHeader("User-Agent", ua)}
 	}
+
 	return nil
 }
 
@@ -27,6 +28,7 @@ func objectCallUARequestOptions(call fantasy.ObjectCall) []option.RequestOption 
 	if ua, ok := httpheaders.CallUserAgent(call.UserAgent); ok {
 		return []option.RequestOption{option.WithHeader("User-Agent", ua)}
 	}
+
 	return nil
 }
 
@@ -35,10 +37,12 @@ func callHeadersRequestOptions(call fantasy.Call) []option.RequestOption {
 	if !ok {
 		return nil
 	}
+
 	opts := make([]option.RequestOption, 0, len(headers))
 	for k, v := range headers {
 		opts = append(opts, option.WithHeader(k, v))
 	}
+
 	return opts
 }
 
@@ -47,9 +51,11 @@ func objectCallHeadersRequestOptions(call fantasy.ObjectCall) []option.RequestOp
 	if !ok {
 		return nil
 	}
+
 	opts := make([]option.RequestOption, 0, len(headers))
 	for k, v := range headers {
 		opts = append(opts, option.WithHeader(k, v))
 	}
+
 	return opts
 }

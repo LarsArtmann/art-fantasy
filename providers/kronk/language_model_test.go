@@ -22,6 +22,7 @@ type fakeChatModel struct {
 
 func (f *fakeChatModel) Chat(_ context.Context, d model.D) (model.ChatResponse, error) {
 	f.document = d
+
 	return f.chatResponse, f.chatErr
 }
 
@@ -35,6 +36,7 @@ func (f *fakeChatModel) ChatStreaming(_ context.Context, d model.D) (<-chan mode
 	for _, response := range f.streamResponse {
 		ch <- response
 	}
+
 	close(ch)
 
 	return ch, nil
@@ -81,6 +83,7 @@ func TestPrepareDocumentToolChoice(t *testing.T) {
 			if err != nil {
 				t.Fatalf("prepareDocument: %v", err)
 			}
+
 			if got := d["tool_choice"]; !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("tool_choice: got %#v, want %#v", got, tt.want)
 			}
@@ -141,44 +144,57 @@ func TestGenerateResponse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
+
 	if got, want := response.Content.Text(), "calling weather"; got != want {
 		t.Errorf("Content.Text: got %q, want %q", got, want)
 	}
+
 	toolCalls := response.Content.ToolCalls()
 	if len(toolCalls) != 1 {
 		t.Fatalf("Content.ToolCalls: got %d, want 1", len(toolCalls))
 	}
+
 	if got, want := toolCalls[0].Input, `{"city":"Paris"}`; got != want {
 		t.Errorf("ToolCall.Input: got %q, want %q", got, want)
 	}
+
 	if got, want := response.Usage.TotalTokens, int64(16); got != want {
 		t.Errorf("Usage.TotalTokens: got %d, want %d", got, want)
 	}
+
 	if got, want := response.Usage.InputTokens, int64(9); got != want {
 		t.Errorf("Usage.InputTokens: got %d, want %d", got, want)
 	}
+
 	if got, want := response.Usage.CacheReadTokens, int64(3); got != want {
 		t.Errorf("Usage.CacheReadTokens: got %d, want %d", got, want)
 	}
+
 	if got, want := response.FinishReason, fantasy.FinishReasonToolCalls; got != want {
 		t.Errorf("FinishReason: got %q, want %q", got, want)
 	}
+
 	metadata, ok := response.ProviderMetadata[Name].(*ProviderMetadata)
 	if !ok {
 		t.Fatalf("ProviderMetadata: got %T, want *ProviderMetadata", response.ProviderMetadata[Name])
 	}
+
 	if got, want := metadata.Model, "response-model"; got != want {
 		t.Errorf("ProviderMetadata.Model: got %q, want %q", got, want)
 	}
+
 	if got, want := metadata.SystemFingerprint, "fp_kronk"; got != want {
 		t.Errorf("ProviderMetadata.SystemFingerprint: got %q, want %q", got, want)
 	}
+
 	if !metadata.HasProjection {
 		t.Error("ProviderMetadata.HasProjection: got false, want true")
 	}
+
 	if got, want := metadata.TimeToFirstTokenMS, 32.5; got != want {
 		t.Errorf("ProviderMetadata.TimeToFirstTokenMS: got %v, want %v", got, want)
 	}
+
 	if got, want := metadata.DraftAcceptedTokens, int64(6); got != want {
 		t.Errorf("ProviderMetadata.DraftAcceptedTokens: got %d, want %d", got, want)
 	}
@@ -189,7 +205,11 @@ func TestStreamResponse(t *testing.T) {
 	client := fakeChatModel{
 		modelInfo: model.ModelInfo{ID: "loaded-model", Type: "Dense"},
 		streamResponse: []model.ChatResponse{
-			{Model: "response-model", SystemFingerprint: "fp_kronk", Choices: []model.Choice{{Delta: &model.ResponseMessage{Reasoning: "thinking"}}}},
+			{
+				Model:             "response-model",
+				SystemFingerprint: "fp_kronk",
+				Choices:           []model.Choice{{Delta: &model.ResponseMessage{Reasoning: "thinking"}}},
+			},
 			{Choices: []model.Choice{{Delta: &model.ResponseMessage{ToolCallDeltas: []model.ResponseToolCallDelta{
 				{ID: "call-1", Index: 0, Function: model.ResponseToolCallDeltaFunction{Name: "weather"}},
 			}}}}},
@@ -231,44 +251,57 @@ func TestStreamResponse(t *testing.T) {
 		fantasy.StreamPartTypeToolCall,
 		fantasy.StreamPartTypeFinish,
 	}
+
 	gotTypes := make([]fantasy.StreamPartType, len(parts))
 	for i := range parts {
 		gotTypes[i] = parts[i].Type
 	}
+
 	if !reflect.DeepEqual(gotTypes, wantTypes) {
 		t.Fatalf("part types: got %v, want %v", gotTypes, wantTypes)
 	}
+
 	if got, want := parts[6].ToolCallInput, `{"city":"Paris"}`; got != want {
 		t.Errorf("ToolCallInput: got %q, want %q", got, want)
 	}
+
 	if got, want := parts[7].Usage.TotalTokens, int64(16); got != want {
 		t.Errorf("Usage.TotalTokens: got %d, want %d", got, want)
 	}
+
 	if got, want := parts[7].Usage.InputTokens, int64(9); got != want {
 		t.Errorf("Usage.InputTokens: got %d, want %d", got, want)
 	}
+
 	if got, want := parts[7].Usage.CacheReadTokens, int64(3); got != want {
 		t.Errorf("Usage.CacheReadTokens: got %d, want %d", got, want)
 	}
+
 	if got, want := parts[7].FinishReason, fantasy.FinishReasonToolCalls; got != want {
 		t.Errorf("FinishReason: got %q, want %q", got, want)
 	}
+
 	metadata, ok := parts[7].ProviderMetadata[Name].(*ProviderMetadata)
 	if !ok {
 		t.Fatalf("ProviderMetadata: got %T, want *ProviderMetadata", parts[7].ProviderMetadata[Name])
 	}
+
 	if got, want := metadata.Model, "response-model"; got != want {
 		t.Errorf("ProviderMetadata.Model: got %q, want %q", got, want)
 	}
+
 	if got, want := metadata.SystemFingerprint, "fp_kronk"; got != want {
 		t.Errorf("ProviderMetadata.SystemFingerprint: got %q, want %q", got, want)
 	}
+
 	if got, want := metadata.TimeToFirstTokenMS, float64(30); got != want {
 		t.Errorf("ProviderMetadata.TimeToFirstTokenMS: got %v, want %v", got, want)
 	}
+
 	if got, want := metadata.DraftAcceptedTokens, int64(5); got != want {
 		t.Errorf("ProviderMetadata.DraftAcceptedTokens: got %d, want %d", got, want)
 	}
+
 	if got := client.document["stream_options"]; !reflect.DeepEqual(got, model.D{"include_usage": true}) {
 		t.Errorf("stream_options: got %#v, want include_usage", got)
 	}
@@ -287,6 +320,7 @@ func TestStreamIncomplete(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			lm := newLanguageModel("model", Name, &fakeChatModel{})
+
 			stream, err := lm.Stream(tt.ctx, fantasy.Call{})
 			if err != nil {
 				t.Fatalf("Stream: %v", err)
@@ -296,9 +330,11 @@ func TestStreamIncomplete(t *testing.T) {
 			for part := range stream {
 				parts = append(parts, part)
 			}
+
 			if len(parts) != 1 || parts[0].Type != fantasy.StreamPartTypeError {
 				t.Fatalf("parts: got %#v, want one error", parts)
 			}
+
 			if !errors.Is(parts[0].Error, tt.wantErr) {
 				t.Errorf("Error: got %v, want %v", parts[0].Error, tt.wantErr)
 			}
@@ -324,9 +360,11 @@ func TestStreamTerminalWithoutDelta(t *testing.T) {
 	for part := range stream {
 		parts = append(parts, part)
 	}
+
 	if len(parts) != 1 || parts[0].Type != fantasy.StreamPartTypeFinish {
 		t.Fatalf("parts: got %#v, want one finish", parts)
 	}
+
 	if got, want := parts[0].FinishReason, fantasy.FinishReasonLength; got != want {
 		t.Errorf("FinishReason: got %q, want %q", got, want)
 	}
@@ -335,5 +373,6 @@ func TestStreamTerminalWithoutDelta(t *testing.T) {
 func canceledContext() context.Context {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
+
 	return ctx
 }

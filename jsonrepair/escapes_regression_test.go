@@ -1,7 +1,7 @@
 package jsonrepair
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"reflect"
 	"testing"
 )
@@ -19,13 +19,16 @@ func TestRepairJSONStandardEscapes(t *testing.T) {
 			if err := json.Unmarshal([]byte(input), &want); err != nil {
 				t.Fatal(err)
 			}
+
 			repaired, err := RepairJSON(input)
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			if err := json.Unmarshal([]byte(repaired), &got); err != nil {
 				t.Fatal(err)
 			}
+
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("RepairJSON(%q) = %q; decoded got %#v, want %#v", input, repaired, got, want)
 			}

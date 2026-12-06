@@ -25,11 +25,15 @@ func DefaultPrepareCallFunc(_ fantasy.LanguageModel, d model.D, call fantasy.Cal
 	}
 
 	var warnings []fantasy.CallWarning
+
 	providerOptions := &ProviderOptions{}
 	if v, ok := call.ProviderOptions[Name]; ok {
 		providerOptions, ok = v.(*ProviderOptions)
 		if !ok {
-			return nil, &fantasy.Error{Title: "invalid argument", Message: "kronk provider options should be *kronk.ProviderOptions"}
+			return nil, &fantasy.Error{
+				Title:   "invalid argument",
+				Message: "kronk provider options should be *kronk.ProviderOptions",
+			}
 		}
 	}
 
@@ -142,8 +146,10 @@ func DefaultMapFinishReasonFunc(finishReason string) fantasy.FinishReason {
 
 // DefaultToPrompt is the default implementation for converting fantasy prompts to Kronk SDK messages.
 func DefaultToPrompt(prompt fantasy.Prompt, _ string, _ string) ([]model.D, []fantasy.CallWarning) {
-	var messages []model.D
-	var warnings []fantasy.CallWarning
+	var (
+		messages []model.D
+		warnings []fantasy.CallWarning
+	)
 
 	for _, msg := range prompt {
 		switch msg.Role {
@@ -166,6 +172,7 @@ func DefaultToPrompt(prompt fantasy.Prompt, _ string, _ string) ([]model.D, []fa
 
 		case fantasy.MessageRoleUser:
 			var content []model.D
+
 			for _, c := range msg.Content {
 				switch c.GetType() {
 				case fantasy.ContentTypeText:
@@ -227,8 +234,10 @@ func DefaultToPrompt(prompt fantasy.Prompt, _ string, _ string) ([]model.D, []fa
 			}
 
 		case fantasy.MessageRoleAssistant:
-			var textContent string
-			var toolCalls []model.D
+			var (
+				textContent strings.Builder
+				toolCalls   []model.D
+			)
 
 			for _, c := range msg.Content {
 				switch c.GetType() {
@@ -243,7 +252,7 @@ func DefaultToPrompt(prompt fantasy.Prompt, _ string, _ string) ([]model.D, []fa
 						continue
 					}
 
-					textContent += textPart.Text
+					textContent.WriteString(textPart.Text)
 
 				case fantasy.ContentTypeToolCall:
 					toolCallPart, ok := fantasy.AsMessagePart[fantasy.ToolCallPart](c)
@@ -271,15 +280,15 @@ func DefaultToPrompt(prompt fantasy.Prompt, _ string, _ string) ([]model.D, []fa
 				"role": model.RoleAssistant,
 			}
 
-			if textContent != "" {
-				assistantMsg["content"] = textContent
+			if textContent.String() != "" {
+				assistantMsg["content"] = textContent.String()
 			}
 
 			if len(toolCalls) > 0 {
 				assistantMsg["tool_calls"] = toolCalls
 			}
 
-			if textContent != "" || len(toolCalls) > 0 {
+			if textContent.String() != "" || len(toolCalls) > 0 {
 				messages = append(messages, assistantMsg)
 			}
 
@@ -305,15 +314,20 @@ func DefaultToPrompt(prompt fantasy.Prompt, _ string, _ string) ([]model.D, []fa
 				}
 
 				var resultContent string
+
 				switch toolResultPart.Output.GetType() {
 				case fantasy.ToolResultContentTypeText:
-					output, ok := fantasy.AsToolResultOutputType[fantasy.ToolResultOutputContentText](toolResultPart.Output)
+					output, ok := fantasy.AsToolResultOutputType[fantasy.ToolResultOutputContentText](
+						toolResultPart.Output,
+					)
 					if ok {
 						resultContent = output.Text
 					}
 
 				case fantasy.ToolResultContentTypeError:
-					output, ok := fantasy.AsToolResultOutputType[fantasy.ToolResultOutputContentError](toolResultPart.Output)
+					output, ok := fantasy.AsToolResultOutputType[fantasy.ToolResultOutputContentError](
+						toolResultPart.Output,
+					)
 					if ok {
 						resultContent = output.Error.Error()
 					}

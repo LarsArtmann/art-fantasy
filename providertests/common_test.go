@@ -114,21 +114,31 @@ func testTool(t *testing.T, pair builderPair) {
 		require.GreaterOrEqual(t, len(result.Steps), 2)
 
 		var toolCalls []fantasy.ToolCallContent
+
 		for _, content := range result.Steps[0].Content {
 			if content.GetType() == fantasy.ContentTypeToolCall {
 				toolCalls = append(toolCalls, content.(fantasy.ToolCallContent))
 			}
 		}
+
 		for _, tc := range toolCalls {
 			require.False(t, tc.Invalid)
 		}
+
 		require.Len(t, toolCalls, 1)
-		require.Equal(t, toolCalls[0].ToolName, "weather")
+		require.Equal(t, "weather", toolCalls[0].ToolName)
 
 		want1 := "Florence"
 		want2 := "40"
 		got := result.Response.Content.Text()
-		require.True(t, strings.Contains(got, want1) && strings.Contains(got, want2), "unexpected response: got %q, want %q %q", got, want1, want2)
+		require.True(
+			t,
+			strings.Contains(got, want1) && strings.Contains(got, want2),
+			"unexpected response: got %q, want %q %q",
+			got,
+			want1,
+			want2,
+		)
 	}
 
 	t.Run("tool", func(t *testing.T) {
@@ -183,15 +193,21 @@ func testMultiTool(t *testing.T, pair builderPair) {
 	if strings.Contains(pair.name, "azure") {
 		t.Skip("skipping multi-tool tests for azure as it does not support parallel multi-tool calls")
 	}
+
 	if strings.Contains(pair.name, "vertex") && strings.Contains(pair.name, "claude") {
 		t.Skip("skipping multi-tool tests for vertex claude as it does not support parallel multi-tool calls")
 	}
+
 	if strings.Contains(pair.name, "bedrock") && strings.Contains(pair.name, "claude") {
 		t.Skip("skipping multi-tool tests for bedrock claude as it does not support parallel multi-tool calls")
 	}
+
 	if strings.Contains(pair.name, "openai") && strings.Contains(pair.name, "o4-mini") {
-		t.Skip("skipping multi-tool tests for openai o4-mini it for some reason is not doing parallel tool calls even if asked")
+		t.Skip(
+			"skipping multi-tool tests for openai o4-mini it for some reason is not doing parallel tool calls even if asked",
+		)
 	}
+
 	if strings.Contains(pair.name, "llama-cpp") && strings.Contains(pair.name, "gpt-oss") {
 		t.Skip("skipping multi-tool tests for llama-cpp gpt-oss as it does not support parallel multi-tool calls")
 	}
@@ -206,6 +222,7 @@ func testMultiTool(t *testing.T, pair builderPair) {
 		"Add two numbers",
 		func(ctx context.Context, input CalculatorInput, _ fantasy.ToolCall) (fantasy.ToolResponse, error) {
 			result := input.A + input.B
+
 			return fantasy.NewTextResponse(strings.TrimSpace(strconv.Itoa(result))), nil
 		},
 	)
@@ -214,6 +231,7 @@ func testMultiTool(t *testing.T, pair builderPair) {
 		"Multiply two numbers",
 		func(ctx context.Context, input CalculatorInput, _ fantasy.ToolCall) (fantasy.ToolResponse, error) {
 			result := input.A * input.B
+
 			return fantasy.NewTextResponse(strings.TrimSpace(strconv.Itoa(result))), nil
 		},
 	)
@@ -221,14 +239,17 @@ func testMultiTool(t *testing.T, pair builderPair) {
 		require.Len(t, result.Steps, 2)
 
 		var toolCalls []fantasy.ToolCallContent
+
 		for _, content := range result.Steps[0].Content {
 			if content.GetType() == fantasy.ContentTypeToolCall {
 				toolCalls = append(toolCalls, content.(fantasy.ToolCallContent))
 			}
 		}
+
 		for _, tc := range toolCalls {
 			require.False(t, tc.Invalid)
 		}
+
 		require.Len(t, toolCalls, 2)
 
 		finalText := result.Response.Content.Text()
@@ -248,7 +269,9 @@ func testMultiTool(t *testing.T, pair builderPair) {
 
 		agent := fantasy.NewAgent(
 			languageModel,
-			fantasy.WithSystemPrompt("You are a helpful assistant. CRITICAL: Always use both add and multiply at the same time ALWAYS."),
+			fantasy.WithSystemPrompt(
+				"You are a helpful assistant. CRITICAL: Always use both add and multiply at the same time ALWAYS.",
+			),
 			fantasy.WithTools(addTool),
 			fantasy.WithTools(multiplyTool),
 		)
@@ -325,7 +348,14 @@ func testThinking(t *testing.T, pairs []builderPair, thinkChecks func(*testing.T
 				want1 := "Florence"
 				want2 := "40"
 				got := result.Response.Content.Text()
-				require.True(t, strings.Contains(got, want1) && strings.Contains(got, want2), "unexpected response: got %q, want %q %q", got, want1, want2)
+				require.True(
+					t,
+					strings.Contains(got, want1) && strings.Contains(got, want2),
+					"unexpected response: got %q, want %q %q",
+					got,
+					want1,
+					want2,
+				)
 
 				assertReasoningSubsetOfOutput(t, result.TotalUsage)
 				thinkChecks(t, result)
@@ -364,7 +394,14 @@ func testThinking(t *testing.T, pairs []builderPair, thinkChecks func(*testing.T
 				want1 := "Florence"
 				want2 := "40"
 				got := result.Response.Content.Text()
-				require.True(t, strings.Contains(got, want1) && strings.Contains(got, want2), "unexpected response: got %q, want %q %q", got, want1, want2)
+				require.True(
+					t,
+					strings.Contains(got, want1) && strings.Contains(got, want2),
+					"unexpected response: got %q, want %q %q",
+					got,
+					want1,
+					want2,
+				)
 
 				assertReasoningSubsetOfOutput(t, result.TotalUsage)
 				thinkChecks(t, result)
@@ -378,6 +415,7 @@ func testThinking(t *testing.T, pairs []builderPair, thinkChecks func(*testing.T
 // usage mapping violates this double-counts reasoning downstream.
 func assertReasoningSubsetOfOutput(t *testing.T, usage fantasy.Usage) {
 	t.Helper()
+
 	if usage.ReasoningTokens > 0 {
 		require.GreaterOrEqual(t, usage.OutputTokens, usage.ReasoningTokens,
 			"reasoning tokens must be a subset of output tokens")
@@ -390,5 +428,6 @@ func containsAny(s string, subs ...string) bool {
 			return true
 		}
 	}
+
 	return false
 }

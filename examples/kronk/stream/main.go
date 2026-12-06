@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"os"
@@ -44,6 +45,7 @@ func letsBark(ctx context.Context, i dogInteraction, _ fantasy.ToolCall) (fantas
 	} else {
 		r.Content = randomBarks(5, 10)
 	}
+
 	return r, nil
 }
 
@@ -71,6 +73,7 @@ func run() error {
 	// Clean up when done.
 	defer func() {
 		fmt.Println("\nUnloading Kronk")
+
 		if err := provider.Close(context.Background()); err != nil {
 			fmt.Printf("failed to close provider: %v\n", err)
 		}
@@ -107,6 +110,7 @@ func run() error {
 		// When reasoning starts (Qwen3 models use "thinking" mode).
 		OnReasoningStart: func(id string, content fantasy.ReasoningContent) error {
 			fmt.Print("\n[Thinking: ")
+
 			return nil
 		},
 
@@ -114,30 +118,35 @@ func run() error {
 		OnReasoningDelta: func(id, text string) error {
 			// Print reasoning in a subdued way
 			fmt.Print(text)
+
 			return nil
 		},
 
 		// When reasoning ends.
 		OnReasoningEnd: func(id string, reasoning fantasy.ReasoningContent) error {
 			fmt.Print("]\n\n")
+
 			return nil
 		},
 
 		// When the final response starts.
 		OnTextStart: func(id string) error {
 			fmt.Print("[Response]\n")
+
 			return nil
 		},
 
 		// When we receive a chunk of streaming data.
 		OnTextDelta: func(id, text string) error {
 			_, fmtErr := fmt.Print(text)
+
 			return fmtErr
 		},
 
 		// When tool calls are invoked.
 		OnToolCall: func(toolCall fantasy.ToolCallContent) error {
 			fmt.Printf("\n-> Invoking the %s tool with input %s\n", toolCall.ToolName, toolCall.Input)
+
 			return nil
 		},
 
@@ -145,9 +154,11 @@ func run() error {
 		OnToolResult: func(res fantasy.ToolResultContent) error {
 			text, ok := fantasy.AsToolResultOutputType[fantasy.ToolResultOutputContentText](res.Result)
 			if !ok {
-				return fmt.Errorf("failed to cast result to text")
+				return errors.New("failed to cast result to text")
 			}
+
 			_, fmtErr := fmt.Printf("\n-> Using the %s tool: %s", res.ToolName, text.Text)
+
 			return fmtErr
 		},
 
@@ -155,6 +166,7 @@ func run() error {
 		// LLM.
 		OnStepFinish: func(_ fantasy.StepResult) error {
 			fmt.Print("\n-> Step completed\n")
+
 			return nil
 		},
 	}
@@ -166,6 +178,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("agent stream failed: %w", err)
 	}
+
 	fmt.Printf("\nUsage: %s\n", result.TotalUsage)
 
 	return nil
@@ -174,13 +187,18 @@ func run() error {
 // Return a random number of barks between low and high.
 func randomBarks(low, high int) string {
 	const bark = "ruff"
+
 	numBarks := low + rand.IntN(high-low+1)
+
 	var barks strings.Builder
+
 	for i := range numBarks {
 		if i > 0 {
 			barks.WriteString(" ")
 		}
+
 		barks.WriteString(bark)
 	}
+
 	return barks.String()
 }

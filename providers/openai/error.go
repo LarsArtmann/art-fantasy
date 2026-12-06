@@ -2,7 +2,7 @@ package openai
 
 import (
 	"cmp"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -16,14 +16,26 @@ import (
 )
 
 var (
-	openaiContextPattern        = regexp.MustCompile(`maximum context length (?:is|of) (\d+) tokens.*?(?:resulted in|requested) ~?(\d+) tokens`)
-	alibabaContextPattern       = regexp.MustCompile(`Range of input length should be \[\d+,\s*(\d+)\]`)
-	basetenContextPattern       = regexp.MustCompile(`Input length (\d+) exceeds the maximum allowed input length of (\d+) tokens`)
-	fireworksContextPattern     = regexp.MustCompile(`The prompt is too long:\s*(\d+),\s*model maximum context length:\s*(\d+)`)
-	parasailOneContextPattern   = regexp.MustCompile(`maximum context length is (\d+) tokens, but the prompt contains (\d+) input tokens`)
-	parasailTwoContextPattern   = regexp.MustCompile(`maximum context length is (\d+) tokens\. However, you requested \d+ output tokens and your prompt contains at least (\d+) input tokens`)
-	parasailThreeContextPattern = regexp.MustCompile(`maximum context length is (\d+) tokens\. However, your prompt contains (?:at least )?(\d+) input tokens, which exceeds this limit`)
-	vercelContextPattern        = regexp.MustCompile(`Input too long:\s*(\d+)\s*input tokens,\s*limit is\s*(\d+)`)
+	openaiContextPattern = regexp.MustCompile(
+		`maximum context length (?:is|of) (\d+) tokens.*?(?:resulted in|requested) ~?(\d+) tokens`,
+	)
+	alibabaContextPattern = regexp.MustCompile(`Range of input length should be \[\d+,\s*(\d+)\]`)
+	basetenContextPattern = regexp.MustCompile(
+		`Input length (\d+) exceeds the maximum allowed input length of (\d+) tokens`,
+	)
+	fireworksContextPattern = regexp.MustCompile(
+		`The prompt is too long:\s*(\d+),\s*model maximum context length:\s*(\d+)`,
+	)
+	parasailOneContextPattern = regexp.MustCompile(
+		`maximum context length is (\d+) tokens, but the prompt contains (\d+) input tokens`,
+	)
+	parasailTwoContextPattern = regexp.MustCompile(
+		`maximum context length is (\d+) tokens\. However, you requested \d+ output tokens and your prompt contains at least (\d+) input tokens`,
+	)
+	parasailThreeContextPattern = regexp.MustCompile(
+		`maximum context length is (\d+) tokens\. However, your prompt contains (?:at least )?(\d+) input tokens, which exceeds this limit`,
+	)
+	vercelContextPattern = regexp.MustCompile(`Input too long:\s*(\d+)\s*input tokens,\s*limit is\s*(\d+)`)
 )
 
 func toProviderErr(err error) error {
@@ -39,7 +51,7 @@ func toProviderErr(err error) error {
 			ResponseHeaders: toHeaderMap(apiErr.Response.Header),
 			ResponseBody:    apiErr.DumpResponse(true),
 			ErrorType:       cmp.Or(apiErr.Type, apiErr.Code),
-			RequestID:       apiErr.Response.Header.Get("x-request-id"),
+			RequestID:       apiErr.Response.Header.Get("X-Request-ID"),
 		}
 
 		parseContextTooLargeError(message, providerErr)
@@ -70,6 +82,7 @@ type streamErrorEnvelope struct {
 
 func toProviderErrFromStreamError(streamErr *ssestream.StreamError) *fantasy.ProviderError {
 	var envelope streamErrorEnvelope
+
 	_ = json.Unmarshal(streamErr.Event.Data, &envelope) // best-effort; falls back to the raw message on parse failure.
 
 	errType := cmp.Or(envelope.Error.Type, envelope.Error.Code)
@@ -89,43 +102,57 @@ func parseContextTooLargeError(message string, providerErr *fantasy.ProviderErro
 		providerErr.ContextTooLargeErr = true
 		providerErr.ContextMaxTokens, _ = strconv.Atoi(matches[1])
 		providerErr.ContextUsedTokens, _ = strconv.Atoi(matches[2])
+
 		return
 	}
+
 	if matches := alibabaContextPattern.FindStringSubmatch(message); matches != nil {
 		providerErr.ContextTooLargeErr = true
 		providerErr.ContextMaxTokens, _ = strconv.Atoi(matches[1])
+
 		return
 	}
+
 	if matches := basetenContextPattern.FindStringSubmatch(message); matches != nil {
 		providerErr.ContextTooLargeErr = true
 		providerErr.ContextUsedTokens, _ = strconv.Atoi(matches[1])
 		providerErr.ContextMaxTokens, _ = strconv.Atoi(matches[2])
+
 		return
 	}
+
 	if matches := fireworksContextPattern.FindStringSubmatch(message); matches != nil {
 		providerErr.ContextTooLargeErr = true
 		providerErr.ContextUsedTokens, _ = strconv.Atoi(matches[1])
 		providerErr.ContextMaxTokens, _ = strconv.Atoi(matches[2])
+
 		return
 	}
+
 	if matches := parasailOneContextPattern.FindStringSubmatch(message); matches != nil {
 		providerErr.ContextTooLargeErr = true
 		providerErr.ContextMaxTokens, _ = strconv.Atoi(matches[1])
 		providerErr.ContextUsedTokens, _ = strconv.Atoi(matches[2])
+
 		return
 	}
+
 	if matches := parasailTwoContextPattern.FindStringSubmatch(message); matches != nil {
 		providerErr.ContextTooLargeErr = true
 		providerErr.ContextMaxTokens, _ = strconv.Atoi(matches[1])
 		providerErr.ContextUsedTokens, _ = strconv.Atoi(matches[2])
+
 		return
 	}
+
 	if matches := parasailThreeContextPattern.FindStringSubmatch(message); matches != nil {
 		providerErr.ContextTooLargeErr = true
 		providerErr.ContextMaxTokens, _ = strconv.Atoi(matches[1])
 		providerErr.ContextUsedTokens, _ = strconv.Atoi(matches[2])
+
 		return
 	}
+
 	if matches := vercelContextPattern.FindStringSubmatch(message); matches != nil {
 		providerErr.ContextTooLargeErr = true
 		providerErr.ContextUsedTokens, _ = strconv.Atoi(matches[1])
@@ -142,6 +169,7 @@ func toProviderErrMessage(apiErr *openai.Error) string {
 	// the error message correctly.
 	// Fallback to returning the raw response body in such cases.
 	data, _ := io.ReadAll(apiErr.Response.Body)
+
 	return string(data)
 }
 
@@ -153,5 +181,6 @@ func toHeaderMap(in http.Header) (out map[string]string) {
 			out[strings.ToLower(k)] = v[l-1]
 		}
 	}
+
 	return out
 }

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"uuid"
 
 	"charm.land/fantasy"
 	"charm.land/fantasy/object"
@@ -21,7 +22,6 @@ import (
 	"github.com/charmbracelet/openai-go/option"
 	"github.com/charmbracelet/openai-go/packages/param"
 	"github.com/charmbracelet/openai-go/shared"
-	"github.com/google/uuid"
 )
 
 type languageModel struct {
@@ -110,11 +110,17 @@ func WithLanguageModelObjectMode(om fantasy.ObjectMode) LanguageModelOption {
 		if om == fantasy.ObjectModeJSON {
 			om = fantasy.ObjectModeAuto
 		}
+
 		l.objectMode = om
 	}
 }
 
-func newLanguageModel(modelID string, provider string, client openai.Client, opts ...LanguageModelOption) languageModel {
+func newLanguageModel(
+	modelID string,
+	provider string,
+	client openai.Client,
+	opts ...LanguageModelOption,
+) languageModel {
 	model := languageModel{
 		modelID:                    modelID,
 		provider:                   provider,
@@ -131,6 +137,7 @@ func newLanguageModel(modelID string, provider string, client openai.Client, opt
 	for _, o := range opts {
 		o(&model)
 	}
+
 	return model
 }
 
@@ -150,10 +157,14 @@ type responseCapture struct {
 
 // requestOptions returns the given per-call request options with the raw
 // HTTP response capture appended when the given header func is configured.
-func (c *responseCapture) requestOptions(headerFunc LanguageModelHeaderFunc, opts []option.RequestOption) []option.RequestOption {
+func (c *responseCapture) requestOptions(
+	headerFunc LanguageModelHeaderFunc,
+	opts []option.RequestOption,
+) []option.RequestOption {
 	if headerFunc == nil {
 		return opts
 	}
+
 	return append(opts,
 		option.WithResponseInto(&c.response),
 		option.WithMiddleware(drainOnCloseMiddleware),
@@ -170,7 +181,9 @@ func drainOnCloseMiddleware(req *http.Request, next option.MiddlewareNext) (*htt
 	if err != nil || res == nil || res.Body == nil {
 		return res, err
 	}
+
 	res.Body = &drainOnCloseBody{ReadCloser: res.Body}
+
 	return res, err
 }
 
@@ -181,6 +194,7 @@ type drainOnCloseBody struct {
 
 func (b *drainOnCloseBody) Close() error {
 	_, _ = io.Copy(io.Discard, b.ReadCloser)
+
 	return b.ReadCloser.Close()
 }
 
@@ -192,11 +206,14 @@ func (c *responseCapture) header() http.Header {
 	if c.response == nil {
 		return nil
 	}
+
 	if len(c.response.Trailer) == 0 {
 		return c.response.Header
 	}
+
 	merged := c.response.Header.Clone()
 	maps.Copy(merged, c.response.Trailer)
+
 	return merged
 }
 
@@ -208,22 +225,29 @@ func languageModelHeaderFunc(opts []LanguageModelOption) LanguageModelHeaderFunc
 	for _, opt := range opts {
 		opt(&lm)
 	}
+
 	return lm.headerFunc
 }
 
 // applyHeaders invokes the configured header func against the non-stream
 // provider metadata. It is a no-op when no header func is configured or no
 // response was captured.
-func (o languageModel) applyHeaders(header http.Header, providerMetadata fantasy.ProviderOptionsData) fantasy.ProviderOptionsData {
+func (o languageModel) applyHeaders(
+	header http.Header,
+	providerMetadata fantasy.ProviderOptionsData,
+) fantasy.ProviderOptionsData {
 	if o.headerFunc == nil || header == nil {
 		return providerMetadata
 	}
+
 	metadata, ok := providerMetadata.(*ProviderMetadata)
 	if !ok {
 		metadata = &ProviderMetadata{}
 		providerMetadata = metadata
 	}
+
 	o.headerFunc(header, metadata)
+
 	return providerMetadata
 }
 
@@ -236,14 +260,17 @@ func (o languageModel) applyHeadersStream(header http.Header, providerMetadata *
 	if o.headerFunc == nil || header == nil {
 		return
 	}
+
 	if *providerMetadata == nil {
 		*providerMetadata = fantasy.ProviderMetadata{}
 	}
+
 	metadata, ok := (*providerMetadata)[Name].(*ProviderMetadata)
 	if !ok {
 		metadata = &ProviderMetadata{}
 		(*providerMetadata)[Name] = metadata
 	}
+
 	o.headerFunc(header, metadata)
 }
 
@@ -257,8 +284,11 @@ func (o languageModel) Provider() string {
 	return o.provider
 }
 
-func (o languageModel) prepareParams(call fantasy.Call) (*openai.ChatCompletionNewParams, []fantasy.CallWarning, error) {
+func (o languageModel) prepareParams(
+	call fantasy.Call,
+) (*openai.ChatCompletionNewParams, []fantasy.CallWarning, error) {
 	params := &openai.ChatCompletionNewParams{}
+
 	messages, warnings := o.toPromptFunc(call.Prompt, o.provider, o.modelID)
 	if call.TopK != nil {
 		warnings = append(warnings, fantasy.CallWarning{
@@ -270,15 +300,19 @@ func (o languageModel) prepareParams(call fantasy.Call) (*openai.ChatCompletionN
 	if call.MaxOutputTokens != nil {
 		params.MaxTokens = param.NewOpt(*call.MaxOutputTokens)
 	}
+
 	if call.Temperature != nil {
 		params.Temperature = param.NewOpt(*call.Temperature)
 	}
+
 	if call.TopP != nil {
 		params.TopP = param.NewOpt(*call.TopP)
 	}
+
 	if call.FrequencyPenalty != nil {
 		params.FrequencyPenalty = param.NewOpt(*call.FrequencyPenalty)
 	}
+
 	if call.PresencePenalty != nil {
 		params.PresencePenalty = param.NewOpt(*call.PresencePenalty)
 	}
@@ -288,30 +322,37 @@ func (o languageModel) prepareParams(call fantasy.Call) (*openai.ChatCompletionN
 		// see https://platform.openai.com/docs/guides/reasoning#limitations
 		if call.Temperature != nil {
 			params.Temperature = param.Opt[float64]{}
+
 			warnings = append(warnings, fantasy.CallWarning{
 				Type:    fantasy.CallWarningTypeUnsupportedSetting,
 				Setting: "temperature",
 				Details: "temperature is not supported for reasoning models",
 			})
 		}
+
 		if call.TopP != nil {
 			params.TopP = param.Opt[float64]{}
+
 			warnings = append(warnings, fantasy.CallWarning{
 				Type:    fantasy.CallWarningTypeUnsupportedSetting,
 				Setting: "TopP",
 				Details: "TopP is not supported for reasoning models",
 			})
 		}
+
 		if call.FrequencyPenalty != nil {
 			params.FrequencyPenalty = param.Opt[float64]{}
+
 			warnings = append(warnings, fantasy.CallWarning{
 				Type:    fantasy.CallWarningTypeUnsupportedSetting,
 				Setting: "FrequencyPenalty",
 				Details: "FrequencyPenalty is not supported for reasoning models",
 			})
 		}
+
 		if call.PresencePenalty != nil {
 			params.PresencePenalty = param.Opt[float64]{}
+
 			warnings = append(warnings, fantasy.CallWarning{
 				Type:    fantasy.CallWarningTypeUnsupportedSetting,
 				Setting: "PresencePenalty",
@@ -324,14 +365,16 @@ func (o languageModel) prepareParams(call fantasy.Call) (*openai.ChatCompletionN
 			if !params.MaxCompletionTokens.Valid() {
 				params.MaxCompletionTokens = param.NewOpt(*call.MaxOutputTokens)
 			}
+
 			params.MaxTokens = param.Opt[int64]{}
 		}
 	}
 
 	// Handle search preview models
-	if isSearchPreviewModel(o.modelID) {
+	if strings.Contains(o.modelID, "search-preview") {
 		if call.Temperature != nil {
 			params.Temperature = param.Opt[float64]{}
+
 			warnings = append(warnings, fantasy.CallWarning{
 				Type:    fantasy.CallWarningTypeUnsupportedSetting,
 				Setting: "temperature",
@@ -354,26 +397,35 @@ func (o languageModel) prepareParams(call fantasy.Call) (*openai.ChatCompletionN
 
 	if len(call.Tools) > 0 {
 		tools, toolChoice, toolWarnings := toOpenAiTools(call.Tools, call.ToolChoice)
+
 		params.Tools = tools
 		if toolChoice != nil {
 			params.ToolChoice = *toolChoice
 		}
+
 		warnings = append(warnings, toolWarnings...)
 	}
+
 	return params, warnings, nil
 }
 
 // Generate implements fantasy.LanguageModel.
 func (o languageModel) Generate(ctx context.Context, call fantasy.Call) (*fantasy.Response, error) {
 	capture := responseCapture{}
+
 	params, warnings, err := o.prepareParams(call)
 	if err != nil {
 		return nil, err
 	}
-	response, err := o.client.Chat.Completions.New(ctx, *params, capture.requestOptions(o.headerFunc, append(callUARequestOptions(call), callHeadersRequestOptions(call)...))...)
+
+	response, err := o.client.Chat.Completions.New(
+		ctx,
+		*params,
+		capture.requestOptions(o.headerFunc, append(callUARequestOptions(call), callHeadersRequestOptions(call)...))...)
 	if err != nil {
 		return nil, toProviderErr(err)
 	}
+
 	if response == nil {
 		return nil, &fantasy.Error{Title: "no response", Message: "provider returned nil response"}
 	}
@@ -381,14 +433,17 @@ func (o languageModel) Generate(ctx context.Context, call fantasy.Call) (*fantas
 	if len(response.Choices) == 0 {
 		return nil, &fantasy.Error{Title: "no response", Message: "no response generated"}
 	}
+
 	choice := response.Choices[0]
 	content := make([]fantasy.Content, 0, 1+len(choice.Message.ToolCalls)+len(choice.Message.Annotations))
+
 	text := choice.Message.Content
 	if text != "" {
 		content = append(content, fantasy.TextContent{
 			Text: text,
 		})
 	}
+
 	if o.extraContentFunc != nil {
 		extraContent := o.extraContentFunc(choice)
 		content = append(content, extraContent...)
@@ -409,6 +464,7 @@ func (o languageModel) Generate(ctx context.Context, call fantasy.Call) (*fantas
 	if len(choice.Message.ToolCalls) > 0 && !suppressedToolCalls {
 		mappedFinishReason = fantasy.FinishReasonToolCalls
 	}
+
 	if suppressedToolCalls {
 		warnings = append(warnings, fantasy.CallWarning{
 			Type:    fantasy.CallWarningTypeOther,
@@ -429,11 +485,12 @@ func (o languageModel) Generate(ctx context.Context, call fantasy.Call) (*fantas
 			})
 		}
 	}
+
 	for _, annotation := range choice.Message.Annotations {
 		if annotation.Type == "url_citation" {
 			content = append(content, fantasy.SourceContent{
 				SourceType: fantasy.SourceTypeURL,
-				ID:         uuid.NewString(),
+				ID:         uuid.New().String(),
 				URL:        annotation.URLCitation.URL,
 				Title:      annotation.URLCitation.Title,
 			})
@@ -454,6 +511,7 @@ func (o languageModel) Generate(ctx context.Context, call fantasy.Call) (*fantas
 // Stream implements fantasy.LanguageModel.
 func (o languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.StreamResponse, error) {
 	capture := responseCapture{}
+
 	params, warnings, err := o.prepareParams(call)
 	if err != nil {
 		return nil, err
@@ -463,7 +521,10 @@ func (o languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 		IncludeUsage: openai.Bool(true),
 	}
 
-	stream := o.client.Chat.Completions.NewStreaming(ctx, *params, capture.requestOptions(o.headerFunc, append(callUARequestOptions(call), callHeadersRequestOptions(call)...))...)
+	stream := o.client.Chat.Completions.NewStreaming(
+		ctx,
+		*params,
+		capture.requestOptions(o.headerFunc, append(callUARequestOptions(call), callHeadersRequestOptions(call)...))...)
 	isActiveText := false
 	toolCalls := make(map[int64]streamToolCall)
 
@@ -472,13 +533,20 @@ func (o languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 	}
 	acc := openai.ChatCompletionAccumulator{}
 	extraContext := make(map[string]any)
-	var usage fantasy.Usage
-	var finishReason string
+
+	var (
+		usage        fantasy.Usage
+		finishReason string
+	)
+
 	return func(yield func(fantasy.StreamPart) bool) {
 		var receivedAt time.Time
+
 		emit := yield
+
 		yield = func(part fantasy.StreamPart) bool {
 			part.ReceivedAt = receivedAt
+
 			return emit(part)
 		}
 		if len(warnings) > 0 {
@@ -489,12 +557,15 @@ func (o languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 				return
 			}
 		}
+
 		for stream.Next() {
 			if receivedAt.IsZero() {
 				receivedAt = time.Now()
 			}
+
 			chunk := stream.Current()
 			acc.AddChunk(chunk)
+
 			usage, providerMetadata = o.streamUsageFunc(chunk, extraContext, providerMetadata)
 			if len(chunk.Choices) == 0 {
 				continue
@@ -511,15 +582,19 @@ func (o languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 				if !shouldContinue {
 					return
 				}
+
 				extraContext = updatedContext
 			}
+
 			for _, choice := range chunk.Choices {
 				if choice.FinishReason != "" {
 					finishReason = choice.FinishReason
 				}
+
 				if choice.Delta.Content != "" {
 					if !isActiveText {
 						isActiveText = true
+
 						if !yield(fantasy.StreamPart{
 							Type: fantasy.StreamPartTypeTextStart,
 							ID:   "0",
@@ -527,6 +602,7 @@ func (o languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 							return
 						}
 					}
+
 					if !yield(fantasy.StreamPart{
 						Type:  fantasy.StreamPartTypeTextDelta,
 						ID:    "0",
@@ -535,9 +611,11 @@ func (o languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 						return
 					}
 				}
+
 				if len(choice.Delta.ToolCalls) > 0 {
 					if isActiveText {
 						isActiveText = false
+
 						if !yield(fantasy.StreamPart{
 							Type: fantasy.StreamPartTypeTextEnd,
 							ID:   "0",
@@ -558,6 +636,7 @@ func (o languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 									return
 								}
 							}
+
 							toolCalls[toolCallDelta.Index] = existingToolCall
 						} else {
 							// Some provider like Ollama may send empty tool calls or miss some fields.
@@ -565,14 +644,22 @@ func (o languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 							if toolCallDelta.Function.Name == "" && toolCallDelta.Function.Arguments == "" {
 								continue
 							}
+
 							toolCallDelta.Type = cmp.Or(toolCallDelta.Type, "function")
-							toolCallDelta.ID = cmp.Or(toolCallDelta.ID, fmt.Sprintf("tool-call-%d", toolCallDelta.Index))
+							toolCallDelta.ID = cmp.Or(
+								toolCallDelta.ID,
+								fmt.Sprintf("tool-call-%d", toolCallDelta.Index),
+							)
 
 							if toolCallDelta.Type != "function" {
 								yield(fantasy.StreamPart{
-									Type:  fantasy.StreamPartTypeError,
-									Error: &fantasy.Error{Title: "invalid provider response", Message: "expected 'function' type."},
+									Type: fantasy.StreamPartTypeError,
+									Error: &fantasy.Error{
+										Title:   "invalid provider response",
+										Message: "expected 'function' type.",
+									},
 								})
+
 								return
 							}
 
@@ -583,6 +670,7 @@ func (o languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 							}) {
 								return
 							}
+
 							toolCalls[toolCallDelta.Index] = streamToolCall{
 								id:        toolCallDelta.ID,
 								name:      toolCallDelta.Function.Name,
@@ -598,18 +686,20 @@ func (o languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 									return
 								}
 							}
+
 							continue
 						}
 					}
 				}
 			}
+
 			for _, choice := range chunk.Choices {
 				if annotations := parseAnnotationsFromDelta(choice.Delta); len(annotations) > 0 {
 					for _, annotation := range annotations {
 						if annotation.Type == "url_citation" {
 							if !yield(fantasy.StreamPart{
 								Type:       fantasy.StreamPartTypeSource,
-								ID:         uuid.NewString(),
+								ID:         uuid.New().String(),
 								SourceType: fantasy.SourceTypeURL,
 								URL:        annotation.URLCitation.URL,
 								Title:      annotation.URLCitation.Title,
@@ -621,10 +711,12 @@ func (o languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 				}
 			}
 		}
+
 		err := stream.Err()
 		if err == nil || errors.Is(err, io.EOF) {
 			if isActiveText {
 				isActiveText = false
+
 				if !yield(fantasy.StreamPart{
 					Type: fantasy.StreamPartTypeTextEnd,
 					ID:   "0",
@@ -647,16 +739,20 @@ func (o languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 			// content_filter, provider errors — must never be rewritten into a
 			// tool-call turn: dispatching their partial calls executes truncated
 			// input (CHARM-2020).
-			var missingFinishWithBadArgs bool
-			var missingFinish bool
+			var (
+				missingFinishWithBadArgs bool
+				missingFinish            bool
+			)
 			if finishReason == "" && len(toolCalls) > 0 {
 				missingFinish = true
+
 				for _, tc := range toolCalls {
 					// A call with no arguments was cut before any argument
 					// arrived; filling in "{}" would invent arguments the model
 					// never sent.
 					if tc.arguments == "" || !json.Valid([]byte(tc.arguments)) {
 						missingFinishWithBadArgs = true
+
 						break
 					}
 				}
@@ -667,6 +763,7 @@ func (o languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 					mappedFinishReason = fantasy.FinishReasonToolCalls
 				}
 			}
+
 			suppressedWithToolCalls := (mappedFinishReason == fantasy.FinishReasonLength ||
 				mappedFinishReason == fantasy.FinishReasonError ||
 				mappedFinishReason == fantasy.FinishReasonContentFilter ||
@@ -680,10 +777,12 @@ func (o languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 				if err == nil {
 					err = fantasy.NewIncompleteStreamError()
 				}
+
 				yield(fantasy.StreamPart{
 					Type:  fantasy.StreamPartTypeError,
 					Error: err,
 				})
+
 				return
 			}
 
@@ -694,7 +793,9 @@ func (o languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 			for idx := range toolCalls {
 				indices = append(indices, idx)
 			}
+
 			slices.Sort(indices)
+
 			for _, idx := range indices {
 				tc := toolCalls[idx]
 				if !tc.hasFinished {
@@ -702,15 +803,25 @@ func (o languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 						tc.arguments = "{}"
 						toolCalls[idx] = tc
 					}
+
 					if !yield(fantasy.StreamPart{Type: fantasy.StreamPartTypeToolInputEnd, ID: tc.id}) {
 						return
 					}
 				}
+
 				if !suppressedWithToolCalls {
-					if !yield(fantasy.StreamPart{Type: fantasy.StreamPartTypeToolCall, ID: tc.id, ToolCallName: tc.name, ToolCallInput: tc.arguments}) {
+					if !yield(
+						fantasy.StreamPart{
+							Type:          fantasy.StreamPartTypeToolCall,
+							ID:            tc.id,
+							ToolCallName:  tc.name,
+							ToolCallInput: tc.arguments,
+						},
+					) {
 						return
 					}
 				}
+
 				tc.hasFinished = true
 				toolCalls[idx] = tc
 			}
@@ -741,12 +852,15 @@ func (o languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 				if err == nil {
 					err = fantasy.NewIncompleteStreamError()
 				}
+
 				yield(fantasy.StreamPart{
 					Type:  fantasy.StreamPartTypeError,
 					Error: err,
 				})
+
 				return
 			}
+
 			if missingFinish && !missingFinishWithBadArgs {
 				yield(fantasy.StreamPart{
 					Type: fantasy.StreamPartTypeWarnings,
@@ -756,14 +870,17 @@ func (o languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 					}},
 				})
 			}
+
 			if suppressedWithToolCalls && !missingFinishWithBadArgs {
 				yield(fantasy.StreamPart{
 					Type: fantasy.StreamPartTypeWarnings,
-					Warnings: []fantasy.CallWarning{{
-						Type:            fantasy.CallWarningTypeOther,
-						Message:         "tool calls were returned but the turn ended abnormally (token limit, content filter, or provider error); arguments may be truncated",
-						RawFinishReason: finishReason,
-					}},
+					Warnings: []fantasy.CallWarning{
+						{
+							Type:            fantasy.CallWarningTypeOther,
+							Message:         "tool calls were returned but the turn ended abnormally (token limit, content filter, or provider error); arguments may be truncated",
+							RawFinishReason: finishReason,
+						},
+					},
 				})
 			} else if warning := AbnormalFinishWarning(finishReason, mappedFinishReason); warning != nil {
 				// An abnormal or unrecognized finish on a turn that produced
@@ -777,6 +894,7 @@ func (o languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 					Warnings: []fantasy.CallWarning{*warning},
 				})
 			}
+
 			o.applyHeadersStream(capture.header(), &providerMetadata)
 			yield(fantasy.StreamPart{
 				Type:             fantasy.StreamPartTypeFinish,
@@ -784,12 +902,14 @@ func (o languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 				FinishReason:     mappedFinishReason,
 				ProviderMetadata: providerMetadata,
 			})
+
 			return
-		} else { //nolint: revive
+		} else {
 			yield(fantasy.StreamPart{
 				Type:  fantasy.StreamPartTypeError,
 				Error: toProviderErr(err),
 			})
+
 			return
 		}
 	}, nil
@@ -799,13 +919,17 @@ func isSearchPreviewModel(modelID string) bool {
 	return strings.Contains(modelID, "search-preview")
 }
 
-func toOpenAiTools(tools []fantasy.Tool, toolChoice *fantasy.ToolChoice) (openAiTools []openai.ChatCompletionToolUnionParam, openAiToolChoice *openai.ChatCompletionToolChoiceOptionUnionParam, warnings []fantasy.CallWarning) {
+func toOpenAiTools(
+	tools []fantasy.Tool,
+	toolChoice *fantasy.ToolChoice,
+) (openAiTools []openai.ChatCompletionToolUnionParam, openAiToolChoice *openai.ChatCompletionToolChoiceOptionUnionParam, warnings []fantasy.CallWarning) {
 	for _, tool := range tools {
 		if tool.GetType() == fantasy.ToolTypeFunction {
 			ft, ok := tool.(fantasy.FunctionTool)
 			if !ok {
 				continue
 			}
+
 			openAiTools = append(openAiTools, openai.ChatCompletionToolUnionParam{
 				OfFunction: &openai.ChatCompletionFunctionToolParam{
 					Function: shared.FunctionDefinitionParam{
@@ -817,6 +941,7 @@ func toOpenAiTools(tools []fantasy.Tool, toolChoice *fantasy.ToolChoice) (openAi
 					Type: "function",
 				},
 			})
+
 			continue
 		}
 
@@ -826,6 +951,7 @@ func toOpenAiTools(tools []fantasy.Tool, toolChoice *fantasy.ToolChoice) (openAi
 			Message: "tool is not supported",
 		})
 	}
+
 	if toolChoice == nil {
 		return openAiTools, openAiToolChoice, warnings
 	}
@@ -853,6 +979,7 @@ func toOpenAiTools(tools []fantasy.Tool, toolChoice *fantasy.ToolChoice) (openAi
 			},
 		}
 	}
+
 	return openAiTools, openAiToolChoice, warnings
 }
 
@@ -873,6 +1000,7 @@ func parseAnnotationsFromDelta(delta openai.ChatCompletionChunkChoiceDelta) []op
 				if annotationType, ok := annotationMap["type"].(string); ok && annotationType == "url_citation" {
 					if urlCitationData, ok := annotationMap["url_citation"].(map[string]any); ok {
 						url, urlOk := urlCitationData["url"].(string)
+
 						title, titleOk := urlCitationData["title"].(string)
 						if urlOk && titleOk {
 							annotation := openai.ChatCompletionMessageAnnotation{
@@ -906,7 +1034,10 @@ func (o languageModel) GenerateObject(ctx context.Context, call fantasy.ObjectCa
 }
 
 // StreamObject implements fantasy.LanguageModel.
-func (o languageModel) StreamObject(ctx context.Context, call fantasy.ObjectCall) (fantasy.ObjectStreamResponse, error) {
+func (o languageModel) StreamObject(
+	ctx context.Context,
+	call fantasy.ObjectCall,
+) (fantasy.ObjectStreamResponse, error) {
 	switch o.objectMode {
 	case fantasy.ObjectModeTool:
 		return object.StreamWithTool(ctx, o, call)
@@ -917,7 +1048,10 @@ func (o languageModel) StreamObject(ctx context.Context, call fantasy.ObjectCall
 	}
 }
 
-func (o languageModel) generateObjectWithJSONMode(ctx context.Context, call fantasy.ObjectCall) (*fantasy.ObjectResponse, error) {
+func (o languageModel) generateObjectWithJSONMode(
+	ctx context.Context,
+	call fantasy.ObjectCall,
+) (*fantasy.ObjectResponse, error) {
 	jsonSchemaMap := schema.ToMap(call.Schema)
 
 	addAdditionalPropertiesFalse(jsonSchemaMap)
@@ -953,15 +1087,20 @@ func (o languageModel) generateObjectWithJSONMode(ctx context.Context, call fant
 		},
 	}
 
-	response, err := o.client.Chat.Completions.New(ctx, *params, append(objectCallUARequestOptions(call), objectCallHeadersRequestOptions(call)...)...)
+	response, err := o.client.Chat.Completions.New(
+		ctx,
+		*params,
+		append(objectCallUARequestOptions(call), objectCallHeadersRequestOptions(call)...)...)
 	if err != nil {
 		return nil, toProviderErr(err)
 	}
+
 	if len(response.Choices) == 0 {
 		usage, _ := o.usageFunc(*response)
+
 		return nil, &fantasy.NoObjectGeneratedError{
 			RawText:      "",
-			ParseError:   fmt.Errorf("no choices in response"),
+			ParseError:   errors.New("no choices in response"),
 			Usage:        usage,
 			FinishReason: fantasy.FinishReasonUnknown,
 		}
@@ -981,10 +1120,12 @@ func (o languageModel) generateObjectWithJSONMode(ctx context.Context, call fant
 	finishReason := o.mapFinishReasonFunc(choice.FinishReason)
 
 	if err != nil {
-		if nogErr, ok := err.(*fantasy.NoObjectGeneratedError); ok {
+		nogErr := &fantasy.NoObjectGeneratedError{}
+		if errors.As(err, &nogErr) {
 			nogErr.Usage = usage
 			nogErr.FinishReason = finishReason
 		}
+
 		return nil, err
 	}
 
@@ -997,7 +1138,10 @@ func (o languageModel) generateObjectWithJSONMode(ctx context.Context, call fant
 	}, nil
 }
 
-func (o languageModel) streamObjectWithJSONMode(ctx context.Context, call fantasy.ObjectCall) (fantasy.ObjectStreamResponse, error) {
+func (o languageModel) streamObjectWithJSONMode(
+	ctx context.Context,
+	call fantasy.ObjectCall,
+) (fantasy.ObjectStreamResponse, error) {
 	jsonSchemaMap := schema.ToMap(call.Schema)
 
 	addAdditionalPropertiesFalse(jsonSchemaMap)
@@ -1037,7 +1181,10 @@ func (o languageModel) streamObjectWithJSONMode(ctx context.Context, call fantas
 		IncludeUsage: openai.Bool(true),
 	}
 
-	stream := o.client.Chat.Completions.NewStreaming(ctx, *params, append(objectCallUARequestOptions(call), objectCallHeadersRequestOptions(call)...)...)
+	stream := o.client.Chat.Completions.NewStreaming(
+		ctx,
+		*params,
+		append(objectCallUARequestOptions(call), objectCallHeadersRequestOptions(call)...)...)
 
 	return func(yield func(fantasy.ObjectStreamPart) bool) {
 		if len(warnings) > 0 {
@@ -1049,12 +1196,14 @@ func (o languageModel) streamObjectWithJSONMode(ctx context.Context, call fantas
 			}
 		}
 
-		var accumulated string
-		var lastParsedObject any
-		var usage fantasy.Usage
-		var finishReason fantasy.FinishReason
-		var sawFinishReason bool
-		var providerMetadata fantasy.ProviderMetadata
+		var (
+			accumulated      strings.Builder
+			lastParsedObject any
+			usage            fantasy.Usage
+			finishReason     fantasy.FinishReason
+			sawFinishReason  bool
+			providerMetadata fantasy.ProviderMetadata
+		)
 
 		for stream.Next() {
 			chunk := stream.Current()
@@ -1073,9 +1222,9 @@ func (o languageModel) streamObjectWithJSONMode(ctx context.Context, call fantas
 			}
 
 			if choice.Delta.Content != "" {
-				accumulated += choice.Delta.Content
+				accumulated.WriteString(choice.Delta.Content)
 
-				obj, state, parseErr := schema.ParsePartialJSON(accumulated)
+				obj, state, parseErr := schema.ParsePartialJSON(accumulated.String())
 
 				if state == schema.ParseStateSuccessful || state == schema.ParseStateRepaired {
 					if err := schema.ValidateAgainstSchema(obj, call.Schema); err == nil {
@@ -1086,13 +1235,14 @@ func (o languageModel) streamObjectWithJSONMode(ctx context.Context, call fantas
 							}) {
 								return
 							}
+
 							lastParsedObject = obj
 						}
 					}
 				}
 
 				if state == schema.ParseStateFailed && call.RepairText != nil {
-					repairedText, repairErr := call.RepairText(ctx, accumulated, parseErr)
+					repairedText, repairErr := call.RepairText(ctx, accumulated.String(), parseErr)
 					if repairErr == nil {
 						obj2, state2, _ := schema.ParsePartialJSON(repairedText)
 						if (state2 == schema.ParseStateSuccessful || state2 == schema.ParseStateRepaired) &&
@@ -1104,6 +1254,7 @@ func (o languageModel) streamObjectWithJSONMode(ctx context.Context, call fantas
 								}) {
 									return
 								}
+
 								lastParsedObject = obj2
 							}
 						}
@@ -1118,6 +1269,7 @@ func (o languageModel) streamObjectWithJSONMode(ctx context.Context, call fantas
 				Type:  fantasy.ObjectStreamPartTypeError,
 				Error: toProviderErr(err),
 			})
+
 			return
 		}
 
@@ -1126,10 +1278,12 @@ func (o languageModel) streamObjectWithJSONMode(ctx context.Context, call fantas
 			if err == nil {
 				err = fantasy.NewIncompleteStreamError()
 			}
+
 			yield(fantasy.ObjectStreamPart{
 				Type:  fantasy.ObjectStreamPartTypeError,
 				Error: err,
 			})
+
 			return
 		}
 
@@ -1144,8 +1298,8 @@ func (o languageModel) streamObjectWithJSONMode(ctx context.Context, call fantas
 			yield(fantasy.ObjectStreamPart{
 				Type: fantasy.ObjectStreamPartTypeError,
 				Error: &fantasy.NoObjectGeneratedError{
-					RawText:      accumulated,
-					ParseError:   fmt.Errorf("no valid object generated in stream"),
+					RawText:      accumulated.String(),
+					ParseError:   errors.New("no valid object generated in stream"),
 					Usage:        usage,
 					FinishReason: finishReason,
 				},

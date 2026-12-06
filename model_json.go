@@ -40,6 +40,7 @@ func (c *Call) UnmarshalJSON(data []byte) error {
 		if err != nil {
 			return fmt.Errorf("failed to unmarshal tool at index %d: %w", i, err)
 		}
+
 		c.Tools[i] = tool
 	}
 
@@ -49,6 +50,7 @@ func (c *Call) UnmarshalJSON(data []byte) error {
 		if err != nil {
 			return err
 		}
+
 		c.ProviderOptions = options
 	}
 
@@ -86,8 +88,10 @@ func (r *Response) UnmarshalJSON(data []byte) error {
 		if err != nil {
 			return fmt.Errorf("failed to unmarshal content at index %d: %w", i, err)
 		}
+
 		content[i] = item
 	}
+
 	r.Content = content
 
 	// Unmarshal ProviderMetadata
@@ -96,6 +100,7 @@ func (r *Response) UnmarshalJSON(data []byte) error {
 		if err != nil {
 			return err
 		}
+
 		r.ProviderMetadata = metadata
 	}
 
@@ -105,8 +110,10 @@ func (r *Response) UnmarshalJSON(data []byte) error {
 // MarshalJSON implements json.Marshaler for StreamPart.
 func (s StreamPart) MarshalJSON() ([]byte, error) {
 	type alias StreamPart
+
 	aux := struct {
 		alias
+
 		Error string `json:"error,omitempty"`
 	}{
 		alias: alias(s),
@@ -126,8 +133,10 @@ func (s StreamPart) MarshalJSON() ([]byte, error) {
 // UnmarshalJSON implements json.Unmarshaler for StreamPart.
 func (s *StreamPart) UnmarshalJSON(data []byte) error {
 	type alias StreamPart
+
 	aux := struct {
 		*alias
+
 		Error            string                     `json:"error"`
 		ProviderMetadata map[string]json.RawMessage `json:"provider_metadata"`
 	}{
@@ -149,6 +158,7 @@ func (s *StreamPart) UnmarshalJSON(data []byte) error {
 		if err != nil {
 			return err
 		}
+
 		s.ProviderMetadata = metadata
 	}
 

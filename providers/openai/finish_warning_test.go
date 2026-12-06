@@ -15,6 +15,7 @@ func finishReasonJSON(finishReason string) string {
 	if finishReason == "" {
 		return "null"
 	}
+
 	return `"` + finishReason + `"`
 }
 
@@ -24,7 +25,10 @@ func chatCompletionToolStream(finishReason string) []string {
 	return []string{
 		`data: {"id":"chatcmpl-fw","object":"chat.completion.chunk","created":1711357598,"model":"gpt-3.5-turbo-0125","choices":[{"index":0,"delta":{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"call_fw","type":"function","function":{"name":"f","arguments":""}}]},"finish_reason":null}]}` + "\n\n",
 		`data: {"id":"chatcmpl-fw","object":"chat.completion.chunk","created":1711357598,"model":"gpt-3.5-turbo-0125","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"x\":1}"}}]},"finish_reason":null}]}` + "\n\n",
-		fmt.Sprintf(`data: {"id":"chatcmpl-fw","object":"chat.completion.chunk","created":1711357598,"model":"gpt-3.5-turbo-0125","choices":[{"index":0,"delta":{},"finish_reason":%s}]}`+"\n\n", finishReasonJSON(finishReason)),
+		fmt.Sprintf(
+			`data: {"id":"chatcmpl-fw","object":"chat.completion.chunk","created":1711357598,"model":"gpt-3.5-turbo-0125","choices":[{"index":0,"delta":{},"finish_reason":%s}]}`+"\n\n",
+			finishReasonJSON(finishReason),
+		),
 		`data: {"id":"chatcmpl-fw","object":"chat.completion.chunk","created":1711357598,"model":"gpt-3.5-turbo-0125","choices":[],"usage":{"prompt_tokens":5,"completion_tokens":5,"total_tokens":10}}` + "\n\n",
 		"data: [DONE]\n\n",
 	}
@@ -146,9 +150,13 @@ func TestChatCompletionsStream_AbnormalFinishWarnings(t *testing.T) {
 			parts, err := collectStreamParts(stream)
 			require.NoError(t, err)
 
-			var finish *fantasy.StreamPart
-			var warnings []fantasy.CallWarning
+			var (
+				finish   *fantasy.StreamPart
+				warnings []fantasy.CallWarning
+			)
+
 			toolCalls := 0
+
 			for i, part := range parts {
 				switch part.Type {
 				case fantasy.StreamPartTypeFinish:
@@ -166,8 +174,10 @@ func TestChatCompletionsStream_AbnormalFinishWarnings(t *testing.T) {
 
 			if !tt.wantWarning {
 				require.Empty(t, warnings, "healthy finish must not warn: %+v", warnings)
+
 				return
 			}
+
 			require.Len(t, warnings, 1, "expected exactly one abnormal-finish warning")
 			require.Equal(t, fantasy.CallWarningTypeOther, warnings[0].Type)
 			require.Contains(t, warnings[0].Message, tt.wantMsgContains)
@@ -213,9 +223,19 @@ func TestAbnormalFinishWarning(t *testing.T) {
 			mapped:       fantasy.FinishReasonUnknown,
 			wantContains: "unrecognized finish reason",
 		},
-		{name: "no finish reason at all is handled elsewhere", raw: "", mapped: fantasy.FinishReasonUnknown, wantNil: true},
+		{
+			name:    "no finish reason at all is handled elsewhere",
+			raw:     "",
+			mapped:  fantasy.FinishReasonUnknown,
+			wantNil: true,
+		},
 		{name: "healthy stop is quiet", raw: "stop", mapped: fantasy.FinishReasonStop, wantNil: true},
-		{name: "healthy tool-calls finish is quiet", raw: "tool_calls", mapped: fantasy.FinishReasonToolCalls, wantNil: true},
+		{
+			name:    "healthy tool-calls finish is quiet",
+			raw:     "tool_calls",
+			mapped:  fantasy.FinishReasonToolCalls,
+			wantNil: true,
+		},
 	}
 
 	for _, tt := range tests {
@@ -225,8 +245,10 @@ func TestAbnormalFinishWarning(t *testing.T) {
 			warning := AbnormalFinishWarning(tt.raw, tt.mapped)
 			if tt.wantNil {
 				require.Nil(t, warning)
+
 				return
 			}
+
 			require.NotNil(t, warning)
 			require.Equal(t, fantasy.CallWarningTypeOther, warning.Type)
 			require.Contains(t, warning.Message, tt.wantContains)

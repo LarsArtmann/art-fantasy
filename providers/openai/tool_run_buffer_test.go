@@ -34,6 +34,7 @@ func labels(msgs []openai.ChatCompletionMessageParamUnion) []string {
 	for _, m := range msgs {
 		out = append(out, label(m))
 	}
+
 	return out
 }
 
@@ -47,13 +48,16 @@ type step struct {
 
 // run drives the buffer the way every converter's loop does.
 func run(steps []step) []openai.ChatCompletionMessageParamUnion {
-	var buf ToolRunBuffer
-	var messages []openai.ChatCompletionMessageParamUnion
+	var (
+		buf      ToolRunBuffer
+		messages []openai.ChatCompletionMessageParamUnion
+	)
 	for _, s := range steps {
 		messages = buf.Role(s.role, messages)
 		messages = append(messages, s.emit...)
 		buf.Defer(s.deferred...)
 	}
+
 	return buf.Close(messages)
 }
 
@@ -158,9 +162,13 @@ func TestToolRunBuffer(t *testing.T) {
 func TestToolRunBufferCloseIsIdempotent(t *testing.T) {
 	t.Parallel()
 
-	var buf ToolRunBuffer
-	var messages []openai.ChatCompletionMessageParamUnion
+	var (
+		buf      ToolRunBuffer
+		messages []openai.ChatCompletionMessageParamUnion
+	)
+
 	messages = append(messages, tool("c1")...)
+
 	buf.Defer(user("media")...)
 
 	messages = buf.Close(messages)

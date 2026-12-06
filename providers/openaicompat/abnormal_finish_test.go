@@ -15,7 +15,10 @@ import (
 func abnormalFinishSSE(finishReason string) string {
 	return `{"id":"x","created":1,"model":"m","choices":[{"index":0,"delta":{"reasoning_content":"thinking"},"finish_reason":null}]}` + "\n" +
 		`{"id":"x","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"partial answer"},"finish_reason":null}]}` + "\n" +
-		fmt.Sprintf(`{"id":"x","created":1,"model":"m","choices":[{"index":0,"delta":{},"finish_reason":%q}]}`, finishReason)
+		fmt.Sprintf(
+			`{"id":"x","created":1,"model":"m","choices":[{"index":0,"delta":{},"finish_reason":%q}]}`,
+			finishReason,
+		)
 }
 
 // Text-only turns ending abnormally (token limit, content filter, or an
@@ -28,7 +31,11 @@ func TestReplay_AbnormalFinishWarnsWithoutToolCalls(t *testing.T) {
 		wantMsgContains string
 	}{
 		{finishReason: "length", wantFinish: fantasy.FinishReasonLength, wantMsgContains: "token limit"},
-		{finishReason: "content_filter", wantFinish: fantasy.FinishReasonContentFilter, wantMsgContains: "content filter"},
+		{
+			finishReason:    "content_filter",
+			wantFinish:      fantasy.FinishReasonContentFilter,
+			wantMsgContains: "content filter",
+		},
 		{finishReason: "auto", wantFinish: fantasy.FinishReasonUnknown, wantMsgContains: "unrecognized finish reason"},
 	}
 
@@ -44,8 +51,11 @@ func TestReplay_AbnormalFinishWarnsWithoutToolCalls(t *testing.T) {
 				{Role: fantasy.MessageRoleUser, Content: []fantasy.MessagePart{fantasy.TextPart{Text: "x"}}},
 			})
 
-			var finish *fantasy.StreamPart
-			var warnings []fantasy.CallWarning
+			var (
+				finish   *fantasy.StreamPart
+				warnings []fantasy.CallWarning
+			)
+
 			for i, p := range parts {
 				switch p.Type {
 				case fantasy.StreamPartTypeFinish:
@@ -54,6 +64,7 @@ func TestReplay_AbnormalFinishWarnsWithoutToolCalls(t *testing.T) {
 					warnings = append(warnings, p.Warnings...)
 				}
 			}
+
 			require.NotNil(t, finish, "types: %v", partTypes(parts))
 			require.Equal(t, tt.wantFinish, finish.FinishReason)
 			require.Len(t, warnings, 1, "types: %v", partTypes(parts))
@@ -76,11 +87,13 @@ func TestReplay_StopFinishStaysQuiet(t *testing.T) {
 	})
 
 	var warnings []fantasy.CallWarning
+
 	for _, p := range parts {
 		if p.Type == fantasy.StreamPartTypeWarnings {
 			warnings = append(warnings, p.Warnings...)
 		}
 	}
+
 	require.Empty(t, warnings, "types: %v", partTypes(parts))
 }
 
@@ -100,19 +113,24 @@ func TestReplay_ReasoningClosedByFinishChunk(t *testing.T) {
 		{Role: fantasy.MessageRoleUser, Content: []fantasy.MessagePart{fantasy.TextPart{Text: "x"}}},
 	})
 
-	var starts, deltas, ends int
-	var sb strings.Builder
+	var (
+		starts, deltas, ends int
+		sb                   strings.Builder
+	)
+
 	for _, p := range parts {
 		switch p.Type {
 		case fantasy.StreamPartTypeReasoningStart:
 			starts++
 		case fantasy.StreamPartTypeReasoningDelta:
 			deltas++
+
 			sb.WriteString(p.Delta)
 		case fantasy.StreamPartTypeReasoningEnd:
 			ends++
 		}
 	}
+
 	require.Equal(t, 1, starts, "types: %v", partTypes(parts))
 	require.Equal(t, 1, deltas, "types: %v", partTypes(parts))
 	require.Equal(t, "thinking", sb.String())

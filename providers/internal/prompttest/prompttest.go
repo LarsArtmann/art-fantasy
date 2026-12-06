@@ -17,7 +17,8 @@
 package prompttest
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"flag"
 	"fmt"
 	"os"
@@ -44,8 +45,8 @@ type Case struct {
 // including the extra fields providers attach for cache control and reasoning
 // details.
 type Result struct {
-	Messages json.RawMessage `json:"messages"`
-	Warnings []string        `json:"warnings"`
+	Messages jsontext.Value `json:"messages"`
+	Warnings []string       `json:"warnings"`
 }
 
 // Converter is one named prompt builder under test.
@@ -64,11 +65,13 @@ func Golden(t *testing.T, converters []Converter) {
 	t.Helper()
 
 	cases := Cases()
+
 	seen := make(map[string]bool, len(cases))
 	for _, tc := range cases {
 		if seen[tc.Name] {
 			t.Fatalf("duplicate case name %q: both would write the same golden file", tc.Name)
 		}
+
 		seen[tc.Name] = true
 	}
 
@@ -76,16 +79,20 @@ func Golden(t *testing.T, converters []Converter) {
 		t.Run(tc.Name, func(t *testing.T) {
 			t.Parallel()
 			got := record(t, tc, converters)
+
 			path := filepath.Join(goldenDir, tc.Name+".json")
 			if *update {
 				if err := os.MkdirAll(goldenDir, 0o750); err != nil {
 					t.Fatalf("create golden dir: %v", err)
 				}
+
 				if err := os.WriteFile(path, got, 0o600); err != nil {
 					t.Fatalf("write golden: %v", err)
 				}
+
 				return
 			}
+
 			want, err := os.ReadFile(path)
 			if err != nil {
 				t.Fatalf("read golden (run with -update to create): %v", err)
@@ -103,14 +110,17 @@ func Golden(t *testing.T, converters []Converter) {
 		if *update {
 			t.Skip("rewriting goldens")
 		}
+
 		entries, err := os.ReadDir(goldenDir)
 		if err != nil {
 			t.Fatalf("read golden dir: %v", err)
 		}
+
 		for _, e := range entries {
 			if e.IsDir() || filepath.Ext(e.Name()) != ".json" {
 				continue
 			}
+
 			name := strings.TrimSuffix(e.Name(), ".json")
 			if !seen[name] {
 				t.Errorf("golden %s has no matching case; delete it or restore the case", e.Name())
@@ -133,27 +143,35 @@ func record(t *testing.T, tc Case, converters []Converter) []byte {
 		result Result
 		names  []string
 	}
+
 	groups := map[string]*group{}
+
 	for _, c := range converters {
 		messages, warnings := c.Convert(tc.Prompt, c.Name, tc.Model)
+
 		raw, err := json.Marshal(messages)
 		if err != nil {
 			t.Fatalf("marshal %s messages: %v", c.Name, err)
 		}
+
 		texts := make([]string, 0, len(warnings))
 		for _, w := range warnings {
 			texts = append(texts, string(w.Type)+": "+w.Message)
 		}
+
 		result := Result{Messages: raw, Warnings: texts}
+
 		key, err := json.Marshal(result)
 		if err != nil {
 			t.Fatalf("key %s result: %v", c.Name, err)
 		}
+
 		g, ok := groups[string(key)]
 		if !ok {
 			g = &group{result: result}
 			groups[string(key)] = g
 		}
+
 		g.names = append(g.names, c.Name)
 	}
 
@@ -161,10 +179,12 @@ func record(t *testing.T, tc Case, converters []Converter) []byte {
 	for _, g := range groups {
 		matrix[strings.Join(g.names, ",")] = g.result
 	}
-	got, err := json.MarshalIndent(matrix, "", "  ")
+
+	got, err := json.Marshal(matrix, jsontext.WithIndentPrefix(""), jsontext.WithIndent("  "))
 	if err != nil {
 		t.Fatalf("marshal matrix: %v", err)
 	}
+
 	return append(got, '\n')
 }
 
@@ -175,15 +195,20 @@ func lineDiff(want, got string) string {
 	if want == got {
 		return ""
 	}
+
 	wantLines, gotLines := strings.Split(want, "\n"), strings.Split(got, "\n")
+
 	var b strings.Builder
+
 	for i := 0; i < max(len(wantLines), len(gotLines)); i++ {
 		w, g := at(wantLines, i), at(gotLines, i)
 		if w == g {
 			continue
 		}
+
 		fmt.Fprintf(&b, "  line %d:\n    want: %s\n    got:  %s\n", i+1, w, g)
 	}
+
 	return b.String()
 }
 
@@ -191,5 +216,6 @@ func at(lines []string, i int) string {
 	if i < len(lines) {
 		return lines[i]
 	}
+
 	return "<missing>"
 }

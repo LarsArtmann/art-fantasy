@@ -35,6 +35,7 @@ func toProviderErr(err error) error {
 			Cause:   err,
 		}
 		parseContextTooLargeError(err.Error(), providerErr)
+
 		return providerErr
 	}
 
@@ -47,7 +48,7 @@ func toProviderErr(err error) error {
 		}
 	}
 
-	if transportErr := fantasy.WrapTransportError(err); transportErr != err {
+	if transportErr := fantasy.WrapTransportError(err); !errors.Is(transportErr, err) {
 		return transportErr
 	}
 
@@ -60,9 +61,13 @@ func toProviderErr(err error) error {
 
 func toOperationErr(title string, err error) error {
 	mappedErr := toProviderErr(err)
-	if providerErr, ok := errors.AsType[*fantasy.ProviderError](mappedErr); ok && providerErr.Title == "kronk request failed" {
+	if providerErr, ok := errors.AsType[*fantasy.ProviderError](
+		mappedErr,
+	); ok &&
+		providerErr.Title == "kronk request failed" {
 		providerErr.Title = title
 	}
+
 	return mappedErr
 }
 

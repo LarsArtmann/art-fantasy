@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"charm.land/fantasy"
@@ -66,17 +67,21 @@ func NewComputerUseTool(
 	if opts.DisplayNumber != nil {
 		args["display_number"] = *opts.DisplayNumber
 	}
+
 	if opts.EnableZoom != nil {
 		args["enable_zoom"] = *opts.EnableZoom
 	}
+
 	if opts.CacheControl != nil {
 		args["cache_control"] = *opts.CacheControl
 	}
+
 	pdt := fantasy.ProviderDefinedTool{
 		ID:   computerUseToolID,
 		Name: computerUseAPIName,
 		Args: args,
 	}
+
 	return fantasy.NewExecutableProviderTool(pdt, run)
 }
 
@@ -88,6 +93,7 @@ func IsComputerUseTool(tool fantasy.Tool) bool {
 	if !ok {
 		return false
 	}
+
 	return pdt.ID == computerUseToolID
 }
 
@@ -99,10 +105,12 @@ func getComputerUseVersion(tool fantasy.ProviderDefinedTool) (ComputerUseToolVer
 	if !ok {
 		return "", false
 	}
+
 	s, ok := v.(string)
 	if !ok {
 		return "", false
 	}
+
 	return ComputerUseToolVersion(s), true
 }
 
@@ -128,10 +136,11 @@ func computerUseBetaFlag(version ComputerUseToolVersion) (string, error) {
 func computerUseToolJSON(pdt fantasy.ProviderDefinedTool) (json.RawMessage, error) {
 	version, ok := getComputerUseVersion(pdt)
 	if !ok {
-		return nil, fmt.Errorf("computerUseToolJSON: tool_version arg is missing")
+		return nil, errors.New("computerUseToolJSON: tool_version arg is missing")
 	}
 
 	h, hOK := anyToInt64(pdt.Args["display_height_px"])
+
 	w, wOK := anyToInt64(pdt.Args["display_width_px"])
 	if !hOK || !wOK {
 		return nil, fmt.Errorf(
@@ -143,34 +152,43 @@ func computerUseToolJSON(pdt fantasy.ProviderDefinedTool) (json.RawMessage, erro
 	switch version {
 	case ComputerUse20250124:
 		tool := anthropicsdk.BetaToolUnionParamOfComputerUseTool20250124(h, w)
+
 		if v, ok := pdt.Args["display_number"]; ok {
 			dn, ok := anyToInt64(v)
 			if !ok {
-				return nil, fmt.Errorf("computer use tool has invalid display_number")
+				return nil, errors.New("computer use tool has invalid display_number")
 			}
+
 			tool.OfComputerUseTool20250124.DisplayNumber = param.NewOpt(dn)
 		}
+
 		if _, ok := pdt.Args["cache_control"]; ok {
 			tool.OfComputerUseTool20250124.CacheControl = anthropicsdk.NewBetaCacheControlEphemeralParam()
 		}
+
 		return json.Marshal(tool)
 	case ComputerUse20251124:
 		tool := anthropicsdk.BetaToolUnionParamOfComputerUseTool20251124(h, w)
+
 		if v, ok := pdt.Args["display_number"]; ok {
 			dn, ok := anyToInt64(v)
 			if !ok {
-				return nil, fmt.Errorf("computer use tool has invalid display_number")
+				return nil, errors.New("computer use tool has invalid display_number")
 			}
+
 			tool.OfComputerUseTool20251124.DisplayNumber = param.NewOpt(dn)
 		}
+
 		if v, ok := pdt.Args["enable_zoom"]; ok {
 			if b, ok := v.(bool); ok {
 				tool.OfComputerUseTool20251124.EnableZoom = param.NewOpt(b)
 			}
 		}
+
 		if _, ok := pdt.Args["cache_control"]; ok {
 			tool.OfComputerUseTool20251124.CacheControl = anthropicsdk.NewBetaCacheControlEphemeralParam()
 		}
+
 		return json.Marshal(tool)
 	default:
 		return nil, fmt.Errorf(
@@ -314,12 +332,15 @@ func ParseComputerUseInput(input string) (ComputerUseInput, error) {
 	if err := json.Unmarshal([]byte(input), &raw); err != nil {
 		return result, err
 	}
+
 	if err := validateArrayLen(raw, "coordinate", 2); err != nil {
 		return ComputerUseInput{}, err
 	}
+
 	if err := validateArrayLen(raw, "start_coordinate", 2); err != nil {
 		return ComputerUseInput{}, err
 	}
+
 	if err := validateArrayLen(raw, "region", 4); err != nil {
 		return ComputerUseInput{}, err
 	}
@@ -334,16 +355,19 @@ func validateArrayLen(raw map[string]json.RawMessage, key string, wantLen int) e
 	if !ok {
 		return nil
 	}
+
 	var elems []json.RawMessage
 	if err := json.Unmarshal(v, &elems); err != nil {
 		return fmt.Errorf("%s: expected array: %w", key, err)
 	}
+
 	if len(elems) != wantLen {
 		return fmt.Errorf(
 			"%s: expected %d elements, got %d",
 			key, wantLen, len(elems),
 		)
 	}
+
 	return nil
 }
 

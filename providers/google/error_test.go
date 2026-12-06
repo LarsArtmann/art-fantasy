@@ -23,7 +23,6 @@ func TestToProviderErr_WrapsUnexpectedEOF(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -33,9 +32,11 @@ func TestToProviderErr_WrapsUnexpectedEOF(t *testing.T) {
 			if !ok {
 				t.Fatalf("toProviderErr did not wrap %v as *fantasy.ProviderError (got %T)", tc.err, got)
 			}
+
 			if !errors.Is(providerErr.Cause, io.ErrUnexpectedEOF) {
 				t.Errorf("ProviderError.Cause = %v, want chain containing io.ErrUnexpectedEOF", providerErr.Cause)
 			}
+
 			if !providerErr.IsRetryable() {
 				t.Error("wrapped io.ErrUnexpectedEOF must be retryable so retry.go engages")
 			}
@@ -47,8 +48,9 @@ func TestToProviderErr_PassesThroughUnrelatedErrors(t *testing.T) {
 	t.Parallel()
 
 	err := errors.New("something unrelated")
+
 	got := toProviderErr(err)
-	if got != err {
+	if !errors.Is(got, err) {
 		t.Errorf("toProviderErr mutated unrelated error: got %v, want %v", got, err)
 	}
 }
@@ -77,6 +79,7 @@ func TestToProviderErr_CarriesTheErrorType(t *testing.T) {
 	if !ok {
 		t.Fatalf("toProviderErr did not wrap %v as *fantasy.ProviderError", apiErr)
 	}
+
 	if providerErr.ErrorType != "RESOURCE_EXHAUSTED" {
 		t.Errorf("ErrorType = %q, want %q", providerErr.ErrorType, "RESOURCE_EXHAUSTED")
 	}

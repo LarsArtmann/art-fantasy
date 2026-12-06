@@ -16,6 +16,7 @@ func TestStreamPartReceivedAtJSON(t *testing.T) {
 		part := fantasy.StreamPart{Type: fantasy.StreamPartTypeTextDelta, Delta: "hello", ReceivedAt: receivedAt}
 		data, err := json.Marshal(part)
 		require.NoError(t, err)
+
 		var decoded fantasy.StreamPart
 		require.NoError(t, json.Unmarshal(data, &decoded))
 		require.Equal(t, part, decoded)

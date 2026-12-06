@@ -38,6 +38,7 @@ func parseContextTooLargeError(message string, providerErr *fantasy.ProviderErro
 	if matches == nil {
 		return
 	}
+
 	providerErr.ContextTooLargeErr = true
 	providerErr.ContextUsedTokens, _ = strconv.Atoi(matches[1])
 	providerErr.ContextMaxTokens, _ = strconv.Atoi(matches[2])

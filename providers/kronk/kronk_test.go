@@ -42,13 +42,16 @@ func TestModelConfigArtifacts(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := provider{options: options{modelOptions: tt.modelOptions}}
+
 			cfg := p.modelConfig(mp)
 			if got, want := cfg.ModelFiles, mp.ModelFiles; !reflect.DeepEqual(got, want) {
 				t.Errorf("ModelFiles: got %v, want %v", got, want)
 			}
+
 			if got := cfg.ProjFile; got != tt.wantProj {
 				t.Errorf("ProjFile: got %q, want %q", got, tt.wantProj)
 			}
+
 			if got := cfg.MTPDrafterFile; got != tt.wantMTP {
 				t.Errorf("MTPDrafterFile: got %q, want %q", got, tt.wantMTP)
 			}

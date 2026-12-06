@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 
 	"charm.land/fantasy"
@@ -85,9 +86,9 @@ func main() {
 		StyleFunc(func(row, col int) lipgloss.Style {
 			return lipgloss.NewStyle().Padding(0, 1)
 		}).
-		Row("Tokens in", fmt.Sprint(result.TotalUsage.InputTokens)).
-		Row("Tokens out", fmt.Sprint(result.TotalUsage.OutputTokens)).
-		Row("Steps", fmt.Sprint(len(result.Steps)))
+		Row("Tokens in", strconv.FormatInt(result.TotalUsage.InputTokens, 10)).
+		Row("Tokens out", strconv.FormatInt(result.TotalUsage.OutputTokens, 10)).
+		Row("Steps", strconv.Itoa(len(result.Steps)))
 	fmt.Print(lipgloss.NewStyle().MarginLeft(3).Render(t.String()), "\n\n")
 }
 
@@ -109,6 +110,7 @@ func moonPhaseTool(ctx context.Context, input moonPhaseInput, _ fantasy.ToolCall
 		if _, timeErr := time.Parse("2006-01-02", input.Date); timeErr != nil {
 			return fantasy.NewTextErrorResponse("invalid date format; use YYYY-MM-DD"), nil
 		}
+
 		url = "https://wttr.in/moon@" + input.Date + "?T&q"
 	}
 
@@ -130,6 +132,7 @@ func moonPhaseTool(ctx context.Context, input moonPhaseInput, _ fantasy.ToolCall
 
 	// Read the response body.
 	defer resp.Body.Close()
+
 	b, readErr := io.ReadAll(resp.Body)
 	if readErr != nil {
 		return fantasy.NewTextErrorResponse("read failed: " + readErr.Error()), nil
@@ -154,5 +157,6 @@ func init() {
 	if err != nil {
 		log.Fatalf("failed to get terminal size: %v", err)
 	}
+
 	formatText = lipgloss.NewStyle().Padding(0, 3, 1, 3).Width(w).Render
 }

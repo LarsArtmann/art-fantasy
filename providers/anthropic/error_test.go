@@ -27,7 +27,6 @@ func TestToProviderErr_WrapsUnexpectedEOF(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -37,9 +36,11 @@ func TestToProviderErr_WrapsUnexpectedEOF(t *testing.T) {
 			if !ok {
 				t.Fatalf("toProviderErr did not wrap %v as *fantasy.ProviderError (got %T)", tc.err, got)
 			}
+
 			if !errors.Is(providerErr.Cause, io.ErrUnexpectedEOF) {
 				t.Errorf("ProviderError.Cause = %v, want chain containing io.ErrUnexpectedEOF", providerErr.Cause)
 			}
+
 			if !providerErr.IsRetryable() {
 				t.Error("wrapped io.ErrUnexpectedEOF must be retryable so retry.go engages")
 			}
@@ -51,8 +52,9 @@ func TestToProviderErr_PassesThroughUnrelatedErrors(t *testing.T) {
 	t.Parallel()
 
 	err := errors.New("something unrelated")
+
 	got := toProviderErr(err)
-	if got != err {
+	if !errors.Is(got, err) {
 		t.Errorf("toProviderErr mutated unrelated error: got %v, want %v", got, err)
 	}
 }
@@ -89,6 +91,7 @@ func TestToProviderErr_FlagsExpiredBedrockCredentials(t *testing.T) {
 			if !ok {
 				t.Fatalf("toProviderErr did not wrap %v as *fantasy.ProviderError", tc.err)
 			}
+
 			if !providerErr.AuthError {
 				t.Error("expected AuthError flag so OnAuthRefresh engages")
 			}
@@ -101,27 +104,35 @@ func TestToProviderErr_FlagsExpiredBedrockCredentials(t *testing.T) {
 func TestToProviderErr_RetriesMidStreamOverload(t *testing.T) {
 	t.Parallel()
 
-	err := errors.New(`received error while streaming: {"type":"error","error":{"details":null,"type":"overloaded_error","message":"Overloaded"}}`)
+	err := errors.New(
+		`received error while streaming: {"type":"error","error":{"details":null,"type":"overloaded_error","message":"Overloaded"}}`,
+	)
 
 	providerErr, ok := errors.AsType[*fantasy.ProviderError](toProviderErr(err))
 	if !ok {
 		t.Fatalf("toProviderErr did not wrap %v as *fantasy.ProviderError", err)
 	}
+
 	if !providerErr.IsRetryable() {
 		t.Error("a mid-stream overload must be retryable so the step is re-run")
 	}
+
 	if !providerErr.TransientError {
 		t.Error("TransientError must be set for a transient stream error")
 	}
+
 	if providerErr.StatusCode != 0 {
 		t.Errorf("StatusCode = %d, want 0 (no HTTP status was returned)", providerErr.StatusCode)
 	}
+
 	if providerErr.Title != "provider overloaded" {
 		t.Errorf("Title = %q, want %q", providerErr.Title, "provider overloaded")
 	}
+
 	if providerErr.Message != "Overloaded" {
 		t.Errorf("Message = %q, want %q", providerErr.Message, "Overloaded")
 	}
+
 	if !errors.Is(providerErr.Cause, err) {
 		t.Error("Cause chain must include the original error")
 	}
@@ -134,12 +145,15 @@ func TestToProviderErr_StreamErrorTransientTypes(t *testing.T) {
 		t.Run(errType, func(t *testing.T) {
 			t.Parallel()
 
-			err := errors.New(`received error while streaming: {"type":"error","error":{"type":"` + errType + `","message":"transient"}}`)
+			err := errors.New(
+				`received error while streaming: {"type":"error","error":{"type":"` + errType + `","message":"transient"}}`,
+			)
 
 			providerErr, ok := errors.AsType[*fantasy.ProviderError](toProviderErr(err))
 			if !ok {
 				t.Fatalf("toProviderErr did not wrap %v as *fantasy.ProviderError", err)
 			}
+
 			if !providerErr.IsRetryable() {
 				t.Errorf("%s stream failure must be retryable", errType)
 			}
@@ -150,15 +164,19 @@ func TestToProviderErr_StreamErrorTransientTypes(t *testing.T) {
 func TestToProviderErr_PermanentStreamErrorNotRetried(t *testing.T) {
 	t.Parallel()
 
-	err := errors.New(`received error while streaming: {"type":"error","error":{"type":"invalid_request_error","message":"bad tool schema"}}`)
+	err := errors.New(
+		`received error while streaming: {"type":"error","error":{"type":"invalid_request_error","message":"bad tool schema"}}`,
+	)
 
 	providerErr, ok := errors.AsType[*fantasy.ProviderError](toProviderErr(err))
 	if !ok {
 		t.Fatalf("toProviderErr did not wrap %v as *fantasy.ProviderError", err)
 	}
+
 	if providerErr.IsRetryable() {
 		t.Error("a permanent stream error type must not be retryable")
 	}
+
 	if providerErr.Message != "bad tool schema" {
 		t.Errorf("Message = %q, want %q", providerErr.Message, "bad tool schema")
 	}
@@ -167,13 +185,16 @@ func TestToProviderErr_PermanentStreamErrorNotRetried(t *testing.T) {
 func TestToProviderErr_StreamErrorWrappedByOuterError(t *testing.T) {
 	t.Parallel()
 
-	inner := errors.New(`received error while streaming: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`)
+	inner := errors.New(
+		`received error while streaming: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`,
+	)
 	err := fmt.Errorf("anthropic: %w", inner)
 
 	providerErr, ok := errors.AsType[*fantasy.ProviderError](toProviderErr(err))
 	if !ok {
 		t.Fatalf("toProviderErr did not wrap %v as *fantasy.ProviderError", err)
 	}
+
 	if !providerErr.IsRetryable() {
 		t.Error("a wrapped mid-stream overload must still be retryable")
 	}
@@ -194,8 +215,14 @@ func TestToProviderErr_TitlesMidStreamOverloadFromThePayload(t *testing.T) {
 	t.Parallel()
 
 	server, _ := newAnthropicStreamingServer([]string{
-		anthropicSSEEvent("message_start", `{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`),
-		anthropicSSEEvent("error", `{"type":"error","error":{"details":null,"type":"overloaded_error","message":"Overloaded"}}`),
+		anthropicSSEEvent(
+			"message_start",
+			`{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`,
+		),
+		anthropicSSEEvent(
+			"error",
+			`{"type":"error","error":{"details":null,"type":"overloaded_error","message":"Overloaded"}}`,
+		),
 	})
 	defer server.Close()
 
@@ -203,21 +230,25 @@ func TestToProviderErr_TitlesMidStreamOverloadFromThePayload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
+
 	model, err := provider.LanguageModel(context.Background(), "claude-sonnet-4-20250514")
 	if err != nil {
 		t.Fatalf("LanguageModel: %v", err)
 	}
+
 	stream, err := model.Stream(context.Background(), fantasy.Call{Prompt: testPrompt()})
 	if err != nil {
 		t.Fatalf("Stream: %v", err)
 	}
 
 	var streamErr error
+
 	for _, part := range collectAnthropicStreamParts(stream) {
 		if part.Type == fantasy.StreamPartTypeError {
 			streamErr = part.Error
 		}
 	}
+
 	if streamErr == nil {
 		t.Fatal("the stream reported no error, so the overload never surfaced")
 	}
@@ -232,12 +263,15 @@ func TestToProviderErr_TitlesMidStreamOverloadFromThePayload(t *testing.T) {
 		t.Fatalf("StatusCode = %d, want 200; a mid-stream event is meant to "+
 			"arrive inside a successful response", providerErr.StatusCode)
 	}
+
 	if providerErr.Title != "provider overloaded" {
 		t.Errorf("Title = %q, want %q", providerErr.Title, "provider overloaded")
 	}
+
 	if !providerErr.TransientError {
 		t.Error("TransientError must stay set so the step is retried")
 	}
+
 	if !providerErr.IsRetryable() {
 		t.Error("a mid-stream overload must stay retryable")
 	}
@@ -290,16 +324,20 @@ func apiErrorWithType(t *testing.T, status int, errType string) *anthropic.Error
 	t.Helper()
 
 	apiErr := &anthropic.Error{}
+
 	if errType != "" {
 		envelope := fmt.Sprintf(`{"type":"error","error":{"type":%q,"message":"x"}}`, errType)
 		if err := apiErr.UnmarshalJSON([]byte(envelope)); err != nil {
 			t.Fatalf("UnmarshalJSON(%s): %v", envelope, err)
 		}
+
 		if got := string(apiErr.Type()); got != errType {
 			t.Fatalf("the SDK did not take the type: Type() = %q, want %q", got, errType)
 		}
 	}
+
 	apiErr.StatusCode = status
+
 	return apiErr
 }
 
@@ -312,7 +350,10 @@ func TestToProviderErr_CarriesTheErrorType(t *testing.T) {
 		t.Parallel()
 
 		server, _ := newAnthropicStreamingServer([]string{
-			anthropicSSEEvent("message_start", `{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`),
+			anthropicSSEEvent(
+				"message_start",
+				`{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`,
+			),
 			anthropicSSEEvent("error", `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`),
 		})
 		defer server.Close()
@@ -332,6 +373,7 @@ func TestToProviderErr_CarriesTheErrorType(t *testing.T) {
 		if !ok {
 			t.Fatalf("toProviderErr did not wrap %v as *fantasy.ProviderError", err)
 		}
+
 		if providerErr.ErrorType != "api_error" {
 			t.Errorf("ErrorType = %q, want %q", providerErr.ErrorType, "api_error")
 		}
@@ -347,28 +389,34 @@ func streamProviderError(t *testing.T, url string) *fantasy.ProviderError {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
+
 	model, err := provider.LanguageModel(context.Background(), "claude-sonnet-4-20250514")
 	if err != nil {
 		t.Fatalf("LanguageModel: %v", err)
 	}
+
 	stream, err := model.Stream(context.Background(), fantasy.Call{Prompt: testPrompt()})
 	if err != nil {
 		t.Fatalf("Stream: %v", err)
 	}
 
 	var streamErr error
+
 	for _, part := range collectAnthropicStreamParts(stream) {
 		if part.Type == fantasy.StreamPartTypeError {
 			streamErr = part.Error
 		}
 	}
+
 	if streamErr == nil {
 		t.Fatal("the stream reported no error")
 	}
+
 	providerErr, ok := errors.AsType[*fantasy.ProviderError](streamErr)
 	if !ok {
 		t.Fatalf("stream error is %T, want *fantasy.ProviderError", streamErr)
 	}
+
 	return providerErr
 }
 
@@ -376,10 +424,14 @@ func streamProviderError(t *testing.T, url string) *fantasy.ProviderError {
 func TestToProviderErr_MessageIsTheReadableSentence(t *testing.T) {
 	t.Parallel()
 
-	providerErr := rejectedProviderError(t, `{"type":"error","error":{"type":"invalid_request_error","message":"max_tokens: must be positive"},"request_id":"req_body"}`)
+	providerErr := rejectedProviderError(
+		t,
+		`{"type":"error","error":{"type":"invalid_request_error","message":"max_tokens: must be positive"},"request_id":"req_body"}`,
+	)
 	if providerErr.Message != "max_tokens: must be positive" {
 		t.Errorf("Message = %q, want %q", providerErr.Message, "max_tokens: must be positive")
 	}
+
 	if providerErr.RequestID != "req_header" {
 		t.Errorf("RequestID = %q, want the header's %q", providerErr.RequestID, "req_header")
 	}
@@ -390,6 +442,7 @@ func TestToProviderErr_ForeignBodyKeepsTheSDKMessage(t *testing.T) {
 	t.Parallel()
 
 	const body = `{"message":"The provided request is not valid"}`
+
 	providerErr := rejectedProviderError(t, body)
 	if !strings.HasPrefix(providerErr.Message, "POST ") || !strings.HasSuffix(providerErr.Message, body) {
 		t.Errorf("Message = %q, want the SDK's full message ending in %s", providerErr.Message, body)
@@ -400,8 +453,12 @@ func TestToProviderErr_ForeignBodyKeepsTheSDKMessage(t *testing.T) {
 func TestToProviderErr_StillDetectsContextTooLarge(t *testing.T) {
 	t.Parallel()
 
-	providerErr := rejectedProviderError(t, `{"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 210000 tokens > 200000 maximum"}}`)
-	if !providerErr.ContextTooLargeErr || providerErr.ContextUsedTokens != 210000 || providerErr.ContextMaxTokens != 200000 {
+	providerErr := rejectedProviderError(
+		t,
+		`{"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 210000 tokens > 200000 maximum"}}`,
+	)
+	if !providerErr.ContextTooLargeErr || providerErr.ContextUsedTokens != 210000 ||
+		providerErr.ContextMaxTokens != 200000 {
 		t.Errorf("context fields = %v %d/%d, want true 210000/200000",
 			providerErr.ContextTooLargeErr, providerErr.ContextUsedTokens, providerErr.ContextMaxTokens)
 	}
@@ -410,11 +467,15 @@ func TestToProviderErr_StillDetectsContextTooLarge(t *testing.T) {
 func TestToProviderErr_StreamErrorCarriesTheRequestID(t *testing.T) {
 	t.Parallel()
 
-	err := errors.New(streamErrorPrefix + ` {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"},"request_id":"req_stream"}`)
+	err := errors.New(
+		streamErrorPrefix + ` {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"},"request_id":"req_stream"}`,
+	)
+
 	providerErr, ok := errors.AsType[*fantasy.ProviderError](toProviderErr(err))
 	if !ok {
 		t.Fatalf("toProviderErr did not wrap %v as *fantasy.ProviderError", err)
 	}
+
 	if providerErr.RequestID != "req_stream" {
 		t.Errorf("RequestID = %q, want %q", providerErr.RequestID, "req_stream")
 	}
@@ -436,37 +497,45 @@ func rejectedProviderError(t *testing.T, body string) *fantasy.ProviderError {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
+
 	model, err := provider.LanguageModel(context.Background(), "claude-sonnet-4-20250514")
 	if err != nil {
 		t.Fatalf("LanguageModel: %v", err)
 	}
+
 	_, err = model.Generate(context.Background(), fantasy.Call{Prompt: testPrompt()})
+
 	providerErr, ok := errors.AsType[*fantasy.ProviderError](err)
 	if !ok {
 		t.Fatalf("error is %T, want *fantasy.ProviderError", err)
 	}
+
 	return providerErr
 }
 
 func TestToHeaderMap_PreservesLowercasedKeys(t *testing.T) {
 	t.Parallel()
 
-	for i := 0; i < 200; i++ {
+	for i := range 200 {
 		h := http.Header{
 			"Retry-After":     []string{"10"},
 			"Retry-After-Ms":  []string{"1500"},
 			"X-Custom-Header": []string{"foo"},
 		}
+
 		got := toHeaderMap(h)
 		if got["retry-after"] != "10" {
 			t.Fatalf("iteration %d: got retry-after %q, want %q", i, got["retry-after"], "10")
 		}
+
 		if got["retry-after-ms"] != "1500" {
 			t.Fatalf("iteration %d: got retry-after-ms %q, want %q", i, got["retry-after-ms"], "1500")
 		}
+
 		if got["x-custom-header"] != "foo" {
 			t.Fatalf("iteration %d: got x-custom-header %q, want %q", i, got["x-custom-header"], "foo")
 		}
+
 		if got["Retry-After"] != "10" {
 			t.Fatalf("iteration %d: got Retry-After %q, want %q", i, got["Retry-After"], "10")
 		}

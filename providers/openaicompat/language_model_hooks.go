@@ -2,8 +2,9 @@ package openaicompat
 
 import (
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"charm.land/fantasy"
@@ -22,26 +23,40 @@ const (
 // fields (e.g. Qwen's cache_control) onto it. Part-level fields override message-level
 // fields. Returns the block and whether any extra fields were applied; when they were,
 // the message content must be serialized in array form.
-func buildTextBlock(text string, partOpts, msgOpts fantasy.ProviderOptions) (*openaisdk.ChatCompletionContentPartTextParam, bool) {
+func buildTextBlock(
+	text string,
+	partOpts, msgOpts fantasy.ProviderOptions,
+) (*openaisdk.ChatCompletionContentPartTextParam, bool) {
 	block := &openaisdk.ChatCompletionContentPartTextParam{Text: text}
+
 	fields := getContentExtraFields(partOpts)
 	if len(fields) == 0 {
 		fields = getContentExtraFields(msgOpts)
 	}
+
 	if len(fields) > 0 {
 		block.SetExtraFields(fields)
+
 		return block, true
 	}
+
 	return block, false
 }
 
 // PrepareCallFunc prepares the call for the language model.
-func PrepareCallFunc(model fantasy.LanguageModel, params *openaisdk.ChatCompletionNewParams, call fantasy.Call) ([]fantasy.CallWarning, error) {
+func PrepareCallFunc(
+	model fantasy.LanguageModel,
+	params *openaisdk.ChatCompletionNewParams,
+	call fantasy.Call,
+) ([]fantasy.CallWarning, error) {
 	providerOptions := &ProviderOptions{}
 	if v, ok := call.ProviderOptions[model.Provider()]; ok {
 		providerOptions, ok = v.(*ProviderOptions)
 		if !ok {
-			return nil, &fantasy.Error{Title: "invalid argument", Message: "openai-compat provider options should be *openaicompat.ProviderOptions"}
+			return nil, &fantasy.Error{
+				Title:   "invalid argument",
+				Message: "openai-compat provider options should be *openaicompat.ProviderOptions",
+			}
 		}
 	}
 
@@ -69,25 +84,31 @@ func PrepareCallFunc(model fantasy.LanguageModel, params *openaisdk.ChatCompleti
 	if providerOptions.User != nil {
 		params.User = param.NewOpt(*providerOptions.User)
 	}
+
 	if len(providerOptions.ExtraBody) > 0 {
 		params.SetExtraFields(providerOptions.ExtraBody)
 	}
+
 	return nil, nil
 }
 
 // ExtraContentFunc adds extra content to the response.
 func ExtraContentFunc(choice openaisdk.ChatCompletionChoice) []fantasy.Content {
 	var content []fantasy.Content
+
 	reasoningData := ReasoningData{}
+
 	err := json.Unmarshal([]byte(choice.Message.RawJSON()), &reasoningData)
 	if err != nil {
 		return content
 	}
+
 	if hasReasoningField(choice.Message.RawJSON()) {
 		content = append(content, fantasy.ReasoningContent{
 			Text: reasoningData.GetReasoningContent(),
 		})
 	}
+
 	return content
 }
 
@@ -96,15 +117,21 @@ func ctxBool(ctx map[string]any, key string) bool {
 	if !ok {
 		return false
 	}
+
 	b, ok := v.(bool)
 	if !ok {
 		return false
 	}
+
 	return b
 }
 
 // StreamExtraFunc handles extra functionality for streaming responses.
-func StreamExtraFunc(chunk openaisdk.ChatCompletionChunk, yield func(fantasy.StreamPart) bool, ctx map[string]any) (map[string]any, bool) {
+func StreamExtraFunc(
+	chunk openaisdk.ChatCompletionChunk,
+	yield func(fantasy.StreamPart) bool,
+	ctx map[string]any,
+) (map[string]any, bool) {
 	if len(chunk.Choices) == 0 {
 		return ctx, true
 	}
@@ -121,12 +148,14 @@ func StreamExtraFunc(chunk openaisdk.ChatCompletionChunk, yield func(fantasy.Str
 		reasoningEnded := ctxBool(ctx, endedKey)
 
 		reasoningData := ReasoningData{}
+
 		err := json.Unmarshal([]byte(choice.Delta.RawJSON()), &reasoningData)
 		if err != nil {
 			yield(fantasy.StreamPart{
 				Type:  fantasy.StreamPartTypeError,
 				Error: &fantasy.Error{Title: "stream error", Message: "error unmarshalling delta", Cause: err},
 			})
+
 			return ctx, false
 		}
 
@@ -142,10 +171,11 @@ func StreamExtraFunc(chunk openaisdk.ChatCompletionChunk, yield func(fantasy.Str
 		if rc != "" || (hasField && !boundary && !reasoningEnded) {
 			if !reasoningStarted {
 				reasoningStarted = true
+
 				ctx[startedKey] = true
 				if !yield(fantasy.StreamPart{
 					Type: fantasy.StreamPartTypeReasoningStart,
-					ID:   fmt.Sprintf("%d", inx),
+					ID:   strconv.FormatInt(inx, 10),
 				}) {
 					return ctx, false
 				}
@@ -156,7 +186,7 @@ func StreamExtraFunc(chunk openaisdk.ChatCompletionChunk, yield func(fantasy.Str
 			if rc != "" {
 				if !yield(fantasy.StreamPart{
 					Type:  fantasy.StreamPartTypeReasoningDelta,
-					ID:    fmt.Sprintf("%d", inx),
+					ID:    strconv.FormatInt(inx, 10),
 					Delta: rc,
 				}) {
 					return ctx, false
@@ -165,6 +195,7 @@ func StreamExtraFunc(chunk openaisdk.ChatCompletionChunk, yield func(fantasy.Str
 			// Fall through: a batching host may put the reasoning tail and the
 			// first content/tool-call token in the same delta.
 		}
+
 		if reasoningStarted && boundary {
 			ctx[startedKey] = false
 			ctx[endedKey] = true
@@ -174,28 +205,35 @@ func StreamExtraFunc(chunk openaisdk.ChatCompletionChunk, yield func(fantasy.Str
 			// the reasoning in that delta semantically precedes the content.
 			if !yield(fantasy.StreamPart{
 				Type: fantasy.StreamPartTypeReasoningEnd,
-				ID:   fmt.Sprintf("%d", inx),
+				ID:   strconv.FormatInt(inx, 10),
 			}) {
 				return ctx, false
 			}
 		}
 	}
+
 	return ctx, true
 }
 
 // ToPromptFunc converts a fantasy prompt to OpenAI format with reasoning support.
 // It handles fantasy.ContentTypeReasoning in assistant messages by adding the
 // reasoning_content field to the message JSON.
-func ToPromptFunc(prompt fantasy.Prompt, _, _ string) ([]openaisdk.ChatCompletionMessageParamUnion, []fantasy.CallWarning) {
-	var messages []openaisdk.ChatCompletionMessageParamUnion
-	var warnings []fantasy.CallWarning
-	var media openai.ToolRunBuffer
+func ToPromptFunc(
+	prompt fantasy.Prompt,
+	_, _ string,
+) ([]openaisdk.ChatCompletionMessageParamUnion, []fantasy.CallWarning) {
+	var (
+		messages []openaisdk.ChatCompletionMessageParamUnion
+		warnings []fantasy.CallWarning
+		media    openai.ToolRunBuffer
+	)
 
 	for _, msg := range prompt {
 		messages = media.Role(msg.Role, messages)
 		switch msg.Role {
 		case fantasy.MessageRoleSystem:
 			var blocks []openaisdk.ChatCompletionContentPartTextParam
+
 			useArrayForm := false
 
 			for _, c := range msg.Content {
@@ -204,22 +242,27 @@ func ToPromptFunc(prompt fantasy.Prompt, _, _ string) ([]openaisdk.ChatCompletio
 						Type:    fantasy.CallWarningTypeOther,
 						Message: "system prompt can only have text content",
 					})
+
 					continue
 				}
+
 				textPart, ok := fantasy.AsContentType[fantasy.TextPart](c)
 				if !ok {
 					warnings = append(warnings, fantasy.CallWarning{
 						Type:    fantasy.CallWarningTypeOther,
 						Message: "system prompt text part does not have the right type",
 					})
+
 					continue
 				}
+
 				if strings.TrimSpace(textPart.Text) == "" {
 					continue
 				}
 
 				block, hasExtra := buildTextBlock(textPart.Text, textPart.ProviderOptions, msg.ProviderOptions)
 				useArrayForm = useArrayForm || hasExtra
+
 				blocks = append(blocks, *block)
 			}
 
@@ -228,6 +271,7 @@ func ToPromptFunc(prompt fantasy.Prompt, _, _ string) ([]openaisdk.ChatCompletio
 					Type:    fantasy.CallWarningTypeOther,
 					Message: "system prompt has no text parts",
 				})
+
 				continue
 			}
 
@@ -238,6 +282,7 @@ func ToPromptFunc(prompt fantasy.Prompt, _, _ string) ([]openaisdk.ChatCompletio
 				for i, b := range blocks {
 					texts[i] = b.Text
 				}
+
 				messages = append(messages, openaisdk.SystemMessage(strings.Join(texts, "\n")))
 			}
 		case fantasy.MessageRoleUser:
@@ -252,13 +297,17 @@ func ToPromptFunc(prompt fantasy.Prompt, _, _ string) ([]openaisdk.ChatCompletio
 						Type:    fantasy.CallWarningTypeOther,
 						Message: "user message text part does not have the right type",
 					})
+
 					continue
 				}
+
 				messages = append(messages, openaisdk.UserMessage(textPart.Text))
+
 				continue
 			}
 			// text content and attachments
 			var content []openaisdk.ChatCompletionContentPartUnionParam
+
 			for _, c := range msg.Content {
 				switch c.GetType() {
 				case fantasy.ContentTypeText:
@@ -268,8 +317,10 @@ func ToPromptFunc(prompt fantasy.Prompt, _, _ string) ([]openaisdk.ChatCompletio
 							Type:    fantasy.CallWarningTypeOther,
 							Message: "user message text part does not have the right type",
 						})
+
 						continue
 					}
+
 					textBlock, _ := buildTextBlock(textPart.Text, textPart.ProviderOptions, msg.ProviderOptions)
 					content = append(content, openaisdk.ChatCompletionContentPartUnionParam{
 						OfText: textBlock,
@@ -281,6 +332,7 @@ func ToPromptFunc(prompt fantasy.Prompt, _, _ string) ([]openaisdk.ChatCompletio
 							Type:    fantasy.CallWarningTypeOther,
 							Message: "user message file part does not have the right type",
 						})
+
 						continue
 					}
 
@@ -306,7 +358,10 @@ func ToPromptFunc(prompt fantasy.Prompt, _, _ string) ([]openaisdk.ChatCompletio
 						}
 
 						imageBlock := openaisdk.ChatCompletionContentPartImageParam{ImageURL: imageURL}
-						content = append(content, openaisdk.ChatCompletionContentPartUnionParam{OfImageURL: &imageBlock})
+						content = append(
+							content,
+							openaisdk.ChatCompletionContentPartUnionParam{OfImageURL: &imageBlock},
+						)
 
 					case filePart.MediaType == "audio/wav":
 						// Handle WAV audio files
@@ -317,7 +372,10 @@ func ToPromptFunc(prompt fantasy.Prompt, _, _ string) ([]openaisdk.ChatCompletio
 								Format: "wav",
 							},
 						}
-						content = append(content, openaisdk.ChatCompletionContentPartUnionParam{OfInputAudio: &audioBlock})
+						content = append(
+							content,
+							openaisdk.ChatCompletionContentPartUnionParam{OfInputAudio: &audioBlock},
+						)
 
 					case filePart.MediaType == "audio/mpeg" || filePart.MediaType == "audio/mp3":
 						// Handle MP3 audio files
@@ -328,7 +386,10 @@ func ToPromptFunc(prompt fantasy.Prompt, _, _ string) ([]openaisdk.ChatCompletio
 								Format: "mp3",
 							},
 						}
-						content = append(content, openaisdk.ChatCompletionContentPartUnionParam{OfInputAudio: &audioBlock})
+						content = append(
+							content,
+							openaisdk.ChatCompletionContentPartUnionParam{OfInputAudio: &audioBlock},
+						)
 
 					case filePart.MediaType == "application/pdf":
 						// Handle PDF files
@@ -370,13 +431,16 @@ func ToPromptFunc(prompt fantasy.Prompt, _, _ string) ([]openaisdk.ChatCompletio
 					}
 				}
 			}
+
 			if !openai.HasVisibleUserContent(content) {
 				warnings = append(warnings, fantasy.CallWarning{
 					Type:    fantasy.CallWarningTypeOther,
 					Message: "dropping empty user message (contains neither user-facing content nor tool results)",
 				})
+
 				continue
 			}
+
 			messages = append(messages, openaisdk.UserMessage(content))
 		case fantasy.MessageRoleAssistant:
 			// simple assistant message just text content
@@ -387,19 +451,27 @@ func ToPromptFunc(prompt fantasy.Prompt, _, _ string) ([]openaisdk.ChatCompletio
 						Type:    fantasy.CallWarningTypeOther,
 						Message: "assistant message text part does not have the right type",
 					})
+
 					continue
 				}
 				// Extra content fields (e.g. cache_control) require array form.
 				textBlock, hasExtra := buildTextBlock(textPart.Text, textPart.ProviderOptions, msg.ProviderOptions)
 				if hasExtra {
-					messages = append(messages, openaisdk.AssistantMessage([]openaisdk.ChatCompletionAssistantMessageParamContentArrayOfContentPartUnion{
-						{OfText: textBlock},
-					}))
+					messages = append(
+						messages,
+						openaisdk.AssistantMessage(
+							[]openaisdk.ChatCompletionAssistantMessageParamContentArrayOfContentPartUnion{
+								{OfText: textBlock},
+							},
+						),
+					)
 				} else {
 					messages = append(messages, openaisdk.AssistantMessage(textPart.Text))
 				}
+
 				continue
 			}
+
 			assistantMsg := openaisdk.ChatCompletionAssistantMessageParam{
 				Role: "assistant",
 			}
@@ -410,9 +482,13 @@ func ToPromptFunc(prompt fantasy.Prompt, _, _ string) ([]openaisdk.ChatCompletio
 			// string form is used only for a single segment with no extra
 			// fields, so mixed plain/extra turns keep their original order.
 			var reasoningTexts []string
+
 			reasoningPresent := false
+
 			var textBlocks []openaisdk.ChatCompletionAssistantMessageParamContentArrayOfContentPartUnion
+
 			textHasExtra := false
+
 			for _, c := range msg.Content {
 				switch c.GetType() {
 				case fantasy.ContentTypeText:
@@ -422,13 +498,19 @@ func ToPromptFunc(prompt fantasy.Prompt, _, _ string) ([]openaisdk.ChatCompletio
 							Type:    fantasy.CallWarningTypeOther,
 							Message: "assistant message text part does not have the right type",
 						})
+
 						continue
 					}
+
 					textBlock, hasExtra := buildTextBlock(textPart.Text, textPart.ProviderOptions, msg.ProviderOptions)
 					textHasExtra = textHasExtra || hasExtra
-					textBlocks = append(textBlocks, openaisdk.ChatCompletionAssistantMessageParamContentArrayOfContentPartUnion{
-						OfText: textBlock,
-					})
+
+					textBlocks = append(
+						textBlocks,
+						openaisdk.ChatCompletionAssistantMessageParamContentArrayOfContentPartUnion{
+							OfText: textBlock,
+						},
+					)
 				case fantasy.ContentTypeReasoning:
 					reasoningPart, ok := fantasy.AsContentType[fantasy.ReasoningPart](c)
 					if !ok {
@@ -436,8 +518,10 @@ func ToPromptFunc(prompt fantasy.Prompt, _, _ string) ([]openaisdk.ChatCompletio
 							Type:    fantasy.CallWarningTypeOther,
 							Message: "assistant message reasoning part does not have the right type",
 						})
+
 						continue
 					}
+
 					reasoningTexts = append(reasoningTexts, reasoningPart.Text)
 					reasoningPresent = true
 				case fantasy.ContentTypeToolCall:
@@ -447,8 +531,10 @@ func ToPromptFunc(prompt fantasy.Prompt, _, _ string) ([]openaisdk.ChatCompletio
 							Type:    fantasy.CallWarningTypeOther,
 							Message: "assistant message tool part does not have the right type",
 						})
+
 						continue
 					}
+
 					assistantMsg.ToolCalls = append(assistantMsg.ToolCalls,
 						openaisdk.ChatCompletionMessageToolCallUnionParam{
 							OfFunction: &openaisdk.ChatCompletionMessageFunctionToolCallParam{
@@ -470,6 +556,7 @@ func ToPromptFunc(prompt fantasy.Prompt, _, _ string) ([]openaisdk.ChatCompletio
 				for i, b := range textBlocks {
 					texts[i] = b.OfText.Text
 				}
+
 				assistantMsg.Content = openaisdk.ChatCompletionAssistantMessageParamContentUnion{
 					OfString: param.NewOpt(strings.Join(texts, "\n")),
 				}
@@ -488,22 +575,28 @@ func ToPromptFunc(prompt fantasy.Prompt, _, _ string) ([]openaisdk.ChatCompletio
 					"reasoning_content": strings.Join(reasoningTexts, "\n"),
 				})
 			}
+
 			if !openai.HasVisibleAssistantContent(&assistantMsg) {
 				warnings = append(warnings, fantasy.CallWarning{
 					Type:    fantasy.CallWarningTypeOther,
 					Message: "dropping empty assistant message (contains neither user-facing content nor tool calls)",
 				})
+
 				continue
 			}
+
 			messages = append(messages, openaisdk.ChatCompletionMessageParamUnion{
 				OfAssistant: &assistantMsg,
 			})
 		case fantasy.MessageRoleTool:
 			toolMessages, deferred, toolWarnings := openai.ToolMessages(msg, nil)
 			messages = append(messages, toolMessages...)
+
 			media.Defer(deferred...)
+
 			warnings = append(warnings, toolWarnings...)
 		}
 	}
+
 	return media.Close(messages), warnings
 }

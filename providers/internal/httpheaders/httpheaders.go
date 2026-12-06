@@ -21,6 +21,7 @@ func DefaultUserAgent(version string) string {
 // Also note that the input map is never mutated.
 func ResolveHeaders(headers map[string]string, explicitUA, defaultUA string) map[string]string {
 	out := make(map[string]string, len(headers)+1)
+
 	var uaKeys []string
 
 	for k, v := range headers {
@@ -35,12 +36,14 @@ func ResolveHeaders(headers map[string]string, explicitUA, defaultUA string) map
 		for _, k := range uaKeys {
 			delete(out, k)
 		}
+
 		out["User-Agent"] = explicitUA
 	case len(uaKeys) > 0:
 		val := out[uaKeys[0]]
 		for _, k := range uaKeys {
 			delete(out, k)
 		}
+
 		out["User-Agent"] = val
 	default:
 		out["User-Agent"] = defaultUA
@@ -56,6 +59,7 @@ func CallUserAgent(callUA string) (string, bool) {
 	if callUA != "" {
 		return callUA, true
 	}
+
 	return "", false
 }
 
@@ -66,5 +70,6 @@ func CallHeaders(headers map[string]string) (map[string]string, bool) {
 	if len(headers) > 0 {
 		return headers, true
 	}
+
 	return nil, false
 }

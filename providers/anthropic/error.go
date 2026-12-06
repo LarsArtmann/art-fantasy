@@ -2,7 +2,7 @@ package anthropic
 
 import (
 	"cmp"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"regexp"
@@ -24,6 +24,7 @@ const awsCredentialErrorFragment = "failed to refresh cached credentials" //noli
 func toProviderErr(err error) error {
 	if apiErr, ok := errors.AsType[*anthropic.Error](err); ok {
 		var envelope errorEnvelope
+
 		_ = json.Unmarshal([]byte(apiErr.RawJSON()), &envelope) // A foreign body keeps the SDK's message.
 		providerErr := &fantasy.ProviderError{
 			Title:           apiErrorTitle(apiErr),
@@ -58,6 +59,7 @@ func toProviderErr(err error) error {
 	if wrapped := wrapStreamError(err); wrapped != nil {
 		return wrapped
 	}
+
 	return fantasy.WrapTransportError(err)
 }
 
@@ -78,6 +80,7 @@ func apiErrorTitle(apiErr *anthropic.Error) string {
 	if statusTitle == "" && errType != "" {
 		return streamErrorTitle(errType)
 	}
+
 	return cmp.Or(statusTitle, "provider request failed")
 }
 
@@ -104,9 +107,11 @@ func wrapStreamError(err error) *fantasy.ProviderError {
 	if !ok {
 		return nil
 	}
+
 	payload = strings.TrimSpace(payload)
 
 	var envelope errorEnvelope
+
 	_ = json.Unmarshal([]byte(payload), &envelope) // A payload that does not parse names nothing.
 	if envelope.Error.Type == "" && envelope.Error.Message == "" {
 		// Nothing recognizable: let it fall through to transport handling.
@@ -114,6 +119,7 @@ func wrapStreamError(err error) *fantasy.ProviderError {
 	}
 
 	errType := envelope.Error.Type
+
 	return &fantasy.ProviderError{
 		Title:          streamErrorTitle(errType),
 		Message:        cmp.Or(envelope.Error.Message, payload),
@@ -157,5 +163,6 @@ func toHeaderMap(in http.Header) (out map[string]string) {
 			out[strings.ToLower(k)] = v[l-1]
 		}
 	}
+
 	return out
 }

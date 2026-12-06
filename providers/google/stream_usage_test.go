@@ -1,7 +1,7 @@
 package google
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -19,8 +19,10 @@ func newCumulativeUsageServer(t *testing.T, texts []string) *httptest.Server {
 	t.Helper()
 
 	candidates := []int{10, 20, 30}
+
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
+
 		for i, text := range texts {
 			candidate := map[string]any{
 				"content": map[string]any{"role": "model", "parts": []map[string]any{{"text": text}}},
@@ -28,6 +30,7 @@ func newCumulativeUsageServer(t *testing.T, texts []string) *httptest.Server {
 			if i == len(texts)-1 {
 				candidate["finishReason"] = "STOP"
 			}
+
 			body := map[string]any{
 				"candidates": []map[string]any{candidate},
 				"usageMetadata": map[string]any{
@@ -38,6 +41,7 @@ func newCumulativeUsageServer(t *testing.T, texts []string) *httptest.Server {
 			}
 			encoded, err := json.Marshal(body)
 			require.NoError(t, err)
+
 			_, _ = w.Write([]byte("data: " + string(encoded) + "\r\n\r\n"))
 		}
 	}))
@@ -61,6 +65,7 @@ func TestStreamUsageIsCumulativeNotSummed(t *testing.T) {
 	require.NoError(t, err)
 
 	var finishes []fantasy.StreamPart
+
 	for part := range stream {
 		switch part.Type {
 		case fantasy.StreamPartTypeFinish:
@@ -86,6 +91,7 @@ func TestStreamObjectUsageIsCumulativeNotSummed(t *testing.T) {
 	require.NoError(t, err)
 
 	var finishes []fantasy.ObjectStreamPart
+
 	for part := range stream {
 		switch part.Type {
 		case fantasy.ObjectStreamPartTypeFinish:

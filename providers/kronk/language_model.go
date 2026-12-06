@@ -6,13 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"time"
+	"uuid"
 
 	"charm.land/fantasy"
 	"charm.land/fantasy/object"
 	"charm.land/fantasy/providers/openai"
 	"github.com/ardanlabs/kronk/sdk/kronk/model"
 	xjson "github.com/charmbracelet/x/json"
-	"github.com/google/uuid"
 )
 
 type languageModel struct {
@@ -140,6 +140,7 @@ func (l *languageModel) prepareDocument(call fantasy.Call) (model.D, []fantasy.C
 	if len(call.Tools) > 0 {
 		tools, toolWarnings := toKronkTools(call.Tools)
 		d["tools"] = tools
+
 		warnings = append(warnings, toolWarnings...)
 	}
 
@@ -178,6 +179,7 @@ func (l *languageModel) Generate(ctx context.Context, call fantasy.Call) (*fanta
 	}
 
 	choice := response.Choices[0]
+
 	var content []fantasy.Content
 	if choice.Message != nil {
 		content = make([]fantasy.Content, 0, 1+len(choice.Message.ToolCalls))
@@ -234,6 +236,7 @@ func (l *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 	if err != nil {
 		return nil, err
 	}
+
 	d["stream_options"] = model.D{"include_usage": true}
 
 	ch, err := l.kronk.ChatStreaming(ctx, d)
@@ -248,14 +251,19 @@ func (l *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 	metadata := newProviderMetadata(l.kronk.ModelInfo())
 	providerMetadata := fantasy.ProviderMetadata{Name: metadata}
 
-	var usage fantasy.Usage
-	var finishReason string
+	var (
+		usage        fantasy.Usage
+		finishReason string
+	)
 
 	return func(yield func(fantasy.StreamPart) bool) {
 		var receivedAt time.Time
+
 		emit := yield
+
 		yield = func(part fantasy.StreamPart) bool {
 			part.ReceivedAt = receivedAt
+
 			return emit(part)
 		}
 		if len(warnings) > 0 {
@@ -271,6 +279,7 @@ func (l *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 			if receivedAt.IsZero() {
 				receivedAt = time.Now()
 			}
+
 			metadata.update(resp)
 
 			if resp.Usage != nil {
@@ -293,12 +302,15 @@ func (l *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 					if choice.Delta != nil {
 						message = choice.Delta.Content
 					}
+
 					err = toProviderErr(errors.New(cmp.Or(message, "model stopped with an error")))
 				}
+
 				yield(fantasy.StreamPart{
 					Type:  fantasy.StreamPartTypeError,
 					Error: err,
 				})
+
 				return
 			}
 
@@ -310,6 +322,7 @@ func (l *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 			case model.FinishReasonTool:
 				if isActiveReasoning {
 					isActiveReasoning = false
+
 					if !yield(fantasy.StreamPart{
 						Type: fantasy.StreamPartTypeReasoningEnd,
 						ID:   "reasoning-0",
@@ -320,6 +333,7 @@ func (l *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 
 				if isActiveText {
 					isActiveText = false
+
 					if !yield(fantasy.StreamPart{
 						Type: fantasy.StreamPartTypeTextEnd,
 						ID:   "0",
@@ -332,6 +346,7 @@ func (l *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 				if choice.Delta.Reasoning != "" {
 					if !isActiveReasoning {
 						isActiveReasoning = true
+
 						if !yield(fantasy.StreamPart{
 							Type: fantasy.StreamPartTypeReasoningStart,
 							ID:   "reasoning-0",
@@ -354,6 +369,7 @@ func (l *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 
 				if isActiveReasoning && (hasContent || hasToolCalls) {
 					isActiveReasoning = false
+
 					if !yield(fantasy.StreamPart{
 						Type: fantasy.StreamPartTypeReasoningEnd,
 						ID:   "reasoning-0",
@@ -365,6 +381,7 @@ func (l *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 				if hasContent {
 					if !isActiveText {
 						isActiveText = true
+
 						if !yield(fantasy.StreamPart{
 							Type: fantasy.StreamPartTypeTextStart,
 							ID:   "0",
@@ -384,6 +401,7 @@ func (l *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 
 				if hasToolCalls && isActiveText {
 					isActiveText = false
+
 					if !yield(fantasy.StreamPart{
 						Type: fantasy.StreamPartTypeTextEnd,
 						ID:   "0",
@@ -397,7 +415,7 @@ func (l *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 					if !ok {
 						toolID := tc.ID
 						if toolID == "" {
-							toolID = uuid.NewString()
+							toolID = uuid.New().String()
 						}
 
 						toolCall = streamToolCall{
@@ -420,6 +438,7 @@ func (l *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 					if tc.Function.Name != "" {
 						toolCall.name = tc.Function.Name
 					}
+
 					if tc.Function.Arguments != "" {
 						toolCall.arguments += tc.Function.Arguments
 						if !yield(fantasy.StreamPart{
@@ -447,6 +466,7 @@ func (l *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 						}) {
 							return
 						}
+
 						toolCall.hasFinished = true
 					}
 
@@ -478,10 +498,12 @@ func (l *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 			if err == nil {
 				err = fantasy.NewIncompleteStreamError()
 			}
+
 			yield(fantasy.StreamPart{
 				Type:  fantasy.StreamPartTypeError,
 				Error: err,
 			})
+
 			return
 		}
 
@@ -514,7 +536,10 @@ func (l *languageModel) GenerateObject(ctx context.Context, call fantasy.ObjectC
 }
 
 // StreamObject implements fantasy.LanguageModel.
-func (l *languageModel) StreamObject(ctx context.Context, call fantasy.ObjectCall) (fantasy.ObjectStreamResponse, error) {
+func (l *languageModel) StreamObject(
+	ctx context.Context,
+	call fantasy.ObjectCall,
+) (fantasy.ObjectStreamResponse, error) {
 	switch l.objectMode {
 	case fantasy.ObjectModeTool:
 		return object.StreamWithTool(ctx, l, call)
@@ -535,6 +560,7 @@ func toUsage(u *model.Usage) fantasy.Usage {
 		reasoning,
 		int64(u.PromptTokens+u.CompletionTokens),
 	)
+
 	return fantasy.Usage{
 		// prompt_tokens includes cached tokens; subtract to avoid double counting.
 		InputTokens:     max(int64(u.PromptTokens)-cached, 0),
@@ -546,8 +572,10 @@ func toUsage(u *model.Usage) fantasy.Usage {
 }
 
 func toKronkTools(tools []fantasy.Tool) ([]model.D, []fantasy.CallWarning) {
-	var kronkTools []model.D
-	var warnings []fantasy.CallWarning
+	var (
+		kronkTools []model.D
+		warnings   []fantasy.CallWarning
+	)
 
 	for _, tool := range tools {
 		if tool.GetType() == fantasy.ToolTypeFunction {

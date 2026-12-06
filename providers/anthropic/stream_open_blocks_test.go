@@ -15,17 +15,38 @@ import (
 func TestStream_ReportsToolCallsLeftOpenByTheProvider(t *testing.T) {
 	t.Parallel()
 
-	messageStart := anthropicSSEEvent("message_start", `{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`)
-	toolStart := anthropicSSEEvent("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_1","name":"write","input":{}}}`)
-	partialArgs := anthropicSSEEvent("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"path\":\"a.go\",\"content\":\"pack"}}`)
+	messageStart := anthropicSSEEvent(
+		"message_start",
+		`{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`,
+	)
+	toolStart := anthropicSSEEvent(
+		"content_block_start",
+		`{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_1","name":"write","input":{}}}`,
+	)
+	partialArgs := anthropicSSEEvent(
+		"content_block_delta",
+		`{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"path\":\"a.go\",\"content\":\"pack"}}`,
+	)
 	toolStop := anthropicSSEEvent("content_block_stop", `{"type":"content_block_stop","index":0}`)
-	maxTokens := anthropicSSEEvent("message_delta", `{"type":"message_delta","delta":{"stop_reason":"max_tokens","stop_sequence":null},"usage":{"output_tokens":64000}}`)
-	toolUse := anthropicSSEEvent("message_delta", `{"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"output_tokens":20}}`)
+	maxTokens := anthropicSSEEvent(
+		"message_delta",
+		`{"type":"message_delta","delta":{"stop_reason":"max_tokens","stop_sequence":null},"usage":{"output_tokens":64000}}`,
+	)
+	toolUse := anthropicSSEEvent(
+		"message_delta",
+		`{"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"output_tokens":20}}`,
+	)
 	messageStop := anthropicSSEEvent("message_stop", `{"type":"message_stop"}`)
 
 	// A start event at an unexpected index is dropped by the accumulator.
-	skewedStart := anthropicSSEEvent("content_block_start", `{"type":"content_block_start","index":3,"content_block":{"type":"tool_use","id":"toolu_2","name":"write","input":{}}}`)
-	skewedArgs := anthropicSSEEvent("content_block_delta", `{"type":"content_block_delta","index":3,"delta":{"type":"input_json_delta","partial_json":"{\"path\":\"b.go\"}"}}`)
+	skewedStart := anthropicSSEEvent(
+		"content_block_start",
+		`{"type":"content_block_start","index":3,"content_block":{"type":"tool_use","id":"toolu_2","name":"write","input":{}}}`,
+	)
+	skewedArgs := anthropicSSEEvent(
+		"content_block_delta",
+		`{"type":"content_block_delta","index":3,"delta":{"type":"input_json_delta","partial_json":"{\"path\":\"b.go\"}"}}`,
+	)
 	skewedStop := anthropicSSEEvent("content_block_stop", `{"type":"content_block_stop","index":3}`)
 
 	tests := []struct {
@@ -88,6 +109,7 @@ func TestStream_ReportsToolCallsLeftOpenByTheProvider(t *testing.T) {
 				finishReason fantasy.FinishReason
 				streamErr    error
 			)
+
 			for part := range stream {
 				switch part.Type {
 				case fantasy.StreamPartTypeToolCall:
@@ -117,10 +139,22 @@ func TestStream_StopsCleanlyWithOpenToolCall(t *testing.T) {
 	t.Parallel()
 
 	chunks := []string{
-		anthropicSSEEvent("message_start", `{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`),
-		anthropicSSEEvent("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_1","name":"write","input":{}}}`),
-		anthropicSSEEvent("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"path\":"}}`),
-		anthropicSSEEvent("message_delta", `{"type":"message_delta","delta":{"stop_reason":"max_tokens","stop_sequence":null},"usage":{"output_tokens":9}}`),
+		anthropicSSEEvent(
+			"message_start",
+			`{"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`,
+		),
+		anthropicSSEEvent(
+			"content_block_start",
+			`{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_1","name":"write","input":{}}}`,
+		),
+		anthropicSSEEvent(
+			"content_block_delta",
+			`{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"path\":"}}`,
+		),
+		anthropicSSEEvent(
+			"message_delta",
+			`{"type":"message_delta","delta":{"stop_reason":"max_tokens","stop_sequence":null},"usage":{"output_tokens":9}}`,
+		),
 		anthropicSSEEvent("message_stop", `{"type":"message_stop"}`),
 	}
 
@@ -138,8 +172,10 @@ func TestStream_StopsCleanlyWithOpenToolCall(t *testing.T) {
 	var seen int
 	for range stream {
 		seen++
+
 		break
 	}
+
 	require.Equal(t, 1, seen)
 }
 
@@ -222,6 +258,7 @@ func TestOpenToolBlockArguments(t *testing.T) {
 			if tt.deltas != "" {
 				block.input.WriteString(tt.deltas)
 			}
+
 			got := block.arguments(anthropic.Message{Content: tt.content}, tt.index)
 			require.Equal(t, tt.want, got)
 		})

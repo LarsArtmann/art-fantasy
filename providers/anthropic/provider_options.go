@@ -2,7 +2,7 @@
 package anthropic
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 
 	"charm.land/fantasy"
 )
@@ -50,6 +50,7 @@ func init() {
 		if err := json.Unmarshal(data, &v); err != nil {
 			return nil, err
 		}
+
 		return &v, nil
 	})
 	fantasy.RegisterProviderType(TypeReasoningOptionMetadata, func(data []byte) (fantasy.ProviderOptionsData, error) {
@@ -57,6 +58,7 @@ func init() {
 		if err := json.Unmarshal(data, &v); err != nil {
 			return nil, err
 		}
+
 		return &v, nil
 	})
 	fantasy.RegisterProviderType(TypeProviderCacheControl, func(data []byte) (fantasy.ProviderOptionsData, error) {
@@ -64,6 +66,7 @@ func init() {
 		if err := json.Unmarshal(data, &v); err != nil {
 			return nil, err
 		}
+
 		return &v, nil
 	})
 	fantasy.RegisterProviderType(TypeWebSearchResultMetadata, func(data []byte) (fantasy.ProviderOptionsData, error) {
@@ -71,6 +74,7 @@ func init() {
 		if err := json.Unmarshal(data, &v); err != nil {
 			return nil, err
 		}
+
 		return &v, nil
 	})
 }
@@ -91,17 +95,21 @@ func (o *ProviderOptions) Options() {}
 // MarshalJSON implements custom JSON marshaling with type info for ProviderOptions.
 func (o ProviderOptions) MarshalJSON() ([]byte, error) {
 	type plain ProviderOptions
+
 	return fantasy.MarshalProviderType(TypeProviderOptions, plain(o))
 }
 
 // UnmarshalJSON implements custom JSON unmarshaling with type info for ProviderOptions.
 func (o *ProviderOptions) UnmarshalJSON(data []byte) error {
 	type plain ProviderOptions
+
 	var p plain
 	if err := fantasy.UnmarshalProviderType(data, &p); err != nil {
 		return err
 	}
+
 	*o = ProviderOptions(p)
+
 	return nil
 }
 
@@ -122,17 +130,21 @@ func (*ReasoningOptionMetadata) Options() {}
 // MarshalJSON implements custom JSON marshaling with type info for ReasoningOptionMetadata.
 func (m ReasoningOptionMetadata) MarshalJSON() ([]byte, error) {
 	type plain ReasoningOptionMetadata
+
 	return fantasy.MarshalProviderType(TypeReasoningOptionMetadata, plain(m))
 }
 
 // UnmarshalJSON implements custom JSON unmarshaling with type info for ReasoningOptionMetadata.
 func (m *ReasoningOptionMetadata) UnmarshalJSON(data []byte) error {
 	type plain ReasoningOptionMetadata
+
 	var p plain
 	if err := fantasy.UnmarshalProviderType(data, &p); err != nil {
 		return err
 	}
+
 	*m = ReasoningOptionMetadata(p)
+
 	return nil
 }
 
@@ -147,17 +159,21 @@ func (*ProviderCacheControlOptions) Options() {}
 // MarshalJSON implements custom JSON marshaling with type info for ProviderCacheControlOptions.
 func (o ProviderCacheControlOptions) MarshalJSON() ([]byte, error) {
 	type plain ProviderCacheControlOptions
+
 	return fantasy.MarshalProviderType(TypeProviderCacheControl, plain(o))
 }
 
 // UnmarshalJSON implements custom JSON unmarshaling with type info for ProviderCacheControlOptions.
 func (o *ProviderCacheControlOptions) UnmarshalJSON(data []byte) error {
 	type plain ProviderCacheControlOptions
+
 	var p plain
 	if err := fantasy.UnmarshalProviderType(data, &p); err != nil {
 		return err
 	}
+
 	*o = ProviderCacheControlOptions(p)
+
 	return nil
 }
 
@@ -187,17 +203,21 @@ func (*WebSearchResultMetadata) Options() {}
 // MarshalJSON implements custom JSON marshaling with type info for WebSearchResultMetadata.
 func (m WebSearchResultMetadata) MarshalJSON() ([]byte, error) {
 	type plain WebSearchResultMetadata
+
 	return fantasy.MarshalProviderType(TypeWebSearchResultMetadata, plain(m))
 }
 
 // UnmarshalJSON implements custom JSON unmarshaling with type info for WebSearchResultMetadata.
 func (m *WebSearchResultMetadata) UnmarshalJSON(data []byte) error {
 	type plain WebSearchResultMetadata
+
 	var p plain
 	if err := fantasy.UnmarshalProviderType(data, &p); err != nil {
 		return err
 	}
+
 	*m = WebSearchResultMetadata(p)
+
 	return nil
 }
 
@@ -212,6 +232,7 @@ func (c *CacheControl) CacheType() string {
 	if c == nil {
 		return ""
 	}
+
 	return c.Type
 }
 
@@ -221,10 +242,12 @@ func ToolResultCacheType(msg fantasy.Message, i int) string {
 	if i < 0 || i >= len(msg.Content) {
 		return ""
 	}
+
 	cacheControl := GetCacheControl(msg.Content[i].Options())
 	if cacheControl == nil && i == len(msg.Content)-1 {
 		cacheControl = GetCacheControl(msg.ProviderOptions)
 	}
+
 	return cacheControl.CacheType()
 }
 
@@ -248,6 +271,7 @@ func ParseOptions(data map[string]any) (*ProviderOptions, error) {
 	if err := fantasy.ParseOptions(data, &options); err != nil {
 		return nil, err
 	}
+
 	return &options, nil
 }
 
@@ -285,21 +309,27 @@ func WebSearchTool(opts *WebSearchToolOptions) fantasy.ProviderDefinedTool {
 	if opts == nil {
 		return tool
 	}
+
 	args := map[string]any{}
 	if opts.MaxUses > 0 {
 		args["max_uses"] = opts.MaxUses
 	}
+
 	if len(opts.AllowedDomains) > 0 {
 		args["allowed_domains"] = opts.AllowedDomains
 	}
+
 	if len(opts.BlockedDomains) > 0 {
 		args["blocked_domains"] = opts.BlockedDomains
 	}
+
 	if opts.UserLocation != nil {
 		args["user_location"] = opts.UserLocation
 	}
+
 	if len(args) > 0 {
 		tool.Args = args
 	}
+
 	return tool
 }

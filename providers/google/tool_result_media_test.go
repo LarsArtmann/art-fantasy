@@ -50,6 +50,7 @@ func TestToGooglePrompt_ToolResultMedia(t *testing.T) {
 		require.Equal(t, "the screen", parts[0].FunctionResponse.Response["result"])
 		require.Equal(t, "call_2", parts[1].FunctionResponse.ID)
 		require.NotEmpty(t, parts[1].FunctionResponse.Response["result"])
+
 		for _, part := range parts[2:] {
 			require.Equal(t, "image/png", part.InlineData.MIMEType)
 			require.Equal(t, png, part.InlineData.Data)

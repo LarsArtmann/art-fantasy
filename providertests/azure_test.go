@@ -25,7 +25,7 @@ func TestAzureCommon(t *testing.T) {
 func TestAzureThinking(t *testing.T) {
 	opts := fantasy.ProviderOptions{
 		openai.Name: &openai.ProviderOptions{
-			ReasoningEffort: openai.ReasoningEffortOption(openai.ReasoningEffortHigh),
+			ReasoningEffort: new(openai.ReasoningEffortHigh),
 		},
 	}
 	testThinking(t, []builderPair{
@@ -34,7 +34,7 @@ func TestAzureThinking(t *testing.T) {
 }
 
 func testAzureThinking(t *testing.T, result *fantasy.AgentResult) {
-	require.Greater(t, result.Response.Usage.ReasoningTokens, int64(0), "expected reasoning tokens, got none")
+	require.Positive(t, result.Response.Usage.ReasoningTokens, "expected reasoning tokens, got none")
 }
 
 func builderAzureO4Mini(t *testing.T, r *vcr.Recorder) (fantasy.LanguageModel, error) {
@@ -46,6 +46,7 @@ func builderAzureO4Mini(t *testing.T, r *vcr.Recorder) (fantasy.LanguageModel, e
 	if err != nil {
 		return nil, err
 	}
+
 	return provider.LanguageModel(t.Context(), "o4-mini")
 }
 
@@ -58,5 +59,6 @@ func builderAzureGpt5Mini(t *testing.T, r *vcr.Recorder) (fantasy.LanguageModel,
 	if err != nil {
 		return nil, err
 	}
+
 	return provider.LanguageModel(t.Context(), "gpt-5-mini")
 }

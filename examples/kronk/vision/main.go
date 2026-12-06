@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -24,13 +25,14 @@ func main() {
 
 func run() error {
 	if len(os.Args) != 2 {
-		return fmt.Errorf("usage: go run ./kronk/vision <image-path>")
+		return errors.New("usage: go run ./kronk/vision <image-path>")
 	}
 
 	image, err := os.ReadFile(os.Args[1])
 	if err != nil {
 		return fmt.Errorf("reading image: %w", err)
 	}
+
 	mediaType := http.DetectContentType(image)
 	if !strings.HasPrefix(mediaType, "image/") {
 		return fmt.Errorf("unsupported image type %q", mediaType)
@@ -48,6 +50,7 @@ func run() error {
 	}
 	defer func() {
 		fmt.Println("\nUnloading Kronk")
+
 		if err := provider.Close(context.Background()); err != nil {
 			fmt.Printf("failed to close provider: %v\n", err)
 		}
@@ -59,6 +62,7 @@ func run() error {
 	}
 
 	agent := fantasy.NewAgent(languageModel)
+
 	result, err := agent.Generate(ctx, fantasy.AgentCall{
 		Prompt: "Describe this image briefly.",
 		Files: []fantasy.FilePart{

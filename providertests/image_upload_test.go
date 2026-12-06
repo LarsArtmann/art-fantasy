@@ -23,6 +23,7 @@ func anthropicImageBuilder(model string) builderFunc {
 		if err != nil {
 			return nil, err
 		}
+
 		return provider.LanguageModel(t.Context(), model)
 	}
 }
@@ -36,6 +37,7 @@ func openAIImageBuilder(model string) builderFunc {
 		if err != nil {
 			return nil, err
 		}
+
 		return provider.LanguageModel(t.Context(), model)
 	}
 }
@@ -49,6 +51,7 @@ func geminiImageBuilder(model string) builderFunc {
 		if err != nil {
 			return nil, err
 		}
+
 		return provider.LanguageModel(t.Context(), model)
 	}
 }
@@ -93,6 +96,7 @@ func TestImageUploadAgent(t *testing.T) {
 				MaxOutputTokens: new(int64(4000)),
 			})
 			require.NoError(t, err)
+
 			got := result.Response.Content.Text()
 			require.NotEmpty(t, got, "expected non-empty description for %s", pair.name)
 		})
@@ -139,6 +143,7 @@ func TestImageUploadAgentStreaming(t *testing.T) {
 				MaxOutputTokens: new(int64(4000)),
 			})
 			require.NoError(t, err)
+
 			got := result.Response.Content.Text()
 			require.NotEmpty(t, got, "expected non-empty description for %s", pair.name)
 		})

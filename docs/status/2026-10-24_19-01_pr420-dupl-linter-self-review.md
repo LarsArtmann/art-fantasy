@@ -172,7 +172,7 @@ have caught the "close the loop" items before the verification high.
    mistakes green dupl for cross-package dedup health; art-dupl is the
    cross-file instrument.
 4. **Acceptance as gate:** commit an art-dupl baseline for fantasy (group count
-   + hashes) so accepted clones cannot silently grow.
+   - hashes) so accepted clones cannot silently grow.
 5. **Environment:** kronk untestable on this box (libffi). Either a nix devShell
    with libffi or a documented known-limitation in the repo AGENTS.md.
 6. **Version skew:** lint with the CI-pinned golangci v2.15.0 before pushing.
@@ -189,6 +189,7 @@ Brainstorm, not commitment. P0 = before push, P1 = this PR's lifecycle, P2 =
 follow-ups/roadmap.
 
 **P0 — finish this PR**
+
 1. Diff the two `singleTextMessage` copies for byte-identity.
 2. Enumerate golden cases per fast-path branch (cache/no-cache/warning).
 3. Run `-race` on vercel, openrouter, prompttest packages.
@@ -210,7 +211,7 @@ follow-ups/roadmap.
 15. Re-read the full PR diff once as a hostile reviewer.
 16. `go vet ./...` standalone sanity (cheap).
 17. Idempotence check: `go test ./providers/internal/prompttest -update` in a
-    scratch checkout produces zero diff.
+scratch checkout produces zero diff.
 18. Confirm nolintlint still green post-push (no stale suppressions).
 19. Clean up local branch + PR ref after merge.
 20. Close the loop on the background shell (00F) usage pattern (already done).
@@ -218,54 +219,54 @@ follow-ups/roadmap.
 **P2 — upstream candidates (verify-before-filing gate each)**
 21. File/raise the `xai/` drift on vercel's converter.
 22. Propose the converter consolidation (one parameterized converter) against
-    PR #95's discussion.
+PR #95's discussion.
 23. Extract the ~100-line vercel<->openrouter array-form body clone.
 24. Unify openai's no-cache fast-path with the helper via an option (only if
-    consolidation lands).
+consolidation lands).
 25. openaicompat: evaluate aligning its `hasContentExtraFields` fast-path
-    condition with the shared helper shape.
+condition with the shared helper shape.
 26. Commit an art-dupl baseline gate for fantasy.
 27. Mention dupl's per-package blindness in the PR description or docs.
 28. Investigate the unreachable AsContentType failure branch (dead-defensive?
-    simplify or pin with a test).
+simplify or pin with a test).
 29. nix devShell with libffi for kronk tests.
 30. Document the art-fantasy checkout quirks (origin=upstream only, gh pr
-    checkout flow) in my-crush AGENTS.md.
+checkout flow) in my-crush AGENTS.md.
 
 **P3 — roadmap fuel (not this quarter)**
 31. Parameterized converter: system-prompt array-form strategy as an option.
 32. Parameterized converter: reasoning-details format table per model prefix.
 33. Promote `prompttest` corpus to cover every warning string in all four
-    converters (warning-coverage matrix).
+converters (warning-coverage matrix).
 34. Golden-file CRLF handling: property test the `lineDiff` normalization.
 35. Consider `singleTextMessage` result-struct refactor if a third caller
-    appears.
+appears.
 36. Add art-dupl to fantasy CI as advisory (fleet decision, BuildFlow owner).
 37. Renaming pass over `simple/warning/handled` if upstream prefers other
-    vocabulary (flat? handled?).
+vocabulary (flat? handled?).
 38. Threshold 75 review: confirm it is not hiding meaningful within-package
-    clones (art-dupl said 58 groups; sample-audit them).
+clones (art-dupl said 58 groups; sample-audit them).
 39. Deduplicate the `error_test.go` trio (anthropic/google/openai) flagged by
-    art-dupl.
+art-dupl.
 40. Audit `providers/openai/language_model.go` 920-953 vs 1000-1033 and
-    `responses_language_model.go` 1469-1501 vs 1573-1604 schema-map clones
-    (art-dupl findings untouched by this PR).
+`responses_language_model.go` 1469-1501 vs 1573-1604 schema-map clones
+(art-dupl findings untouched by this PR).
 41. Audit google.go 935-968 vs 1018-1051 and 1376-1391 vs 1415-1429 clones.
 42. Audit `object/object.go` 96-112 vs 273-290 clone (the PR already touched
-    object.go; confirm intentional).
+object.go; confirm intentional).
 43. Check `vercel/language_model_hooks.go` 1058-1067 <-> `openrouter.go`
-    111-120 map-decode clone.
+111-120 map-decode clone.
 44. Decide whether jsonrepair clone groups are parser-generated (exclude) or
-    hand-written (fix).
+hand-written (fix).
 45. Fold PR #420 outcome into PR #95's description so the story stays coherent.
 46. Harvest section f into TODO_LIST/ROADMAP via docs-health (where? fantasy is
-    upstream's repo; Lars-local tracking lives in my-crush — decide the home).
+upstream's repo; Lars-local tracking lives in my-crush — decide the home).
 47. Set a standing pre-push battery (fmt/build/race/lint-parity/goldens) as a
-    checklist in my-crush AGENTS.md.
+checklist in my-crush AGENTS.md.
 48. Follow up on the fantasy fork's CI approval behavior after the first push.
 49. After merge: verify pkg.go.dev picks up the release containing this PR.
 50. Schedule the next brutal self-review against this report's still-open
-    items (series continuity: this is report #1 in art-fantasy).
+items (series continuity: this is report #1 in art-fantasy).
 
 ## g) Questions I can NOT figure out myself
 
@@ -282,4 +283,4 @@ follow-ups/roadmap.
 
 ---
 
-*Report ends. Waiting for instructions.*
+_Report ends. Waiting for instructions._

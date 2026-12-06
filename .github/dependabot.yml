@@ -20,7 +20,6 @@ updates:
         patterns:
           - github.com/ardanlabs/kronk
 
-
   - package-ecosystem: "gomod"
     directory: "/examples"
     schedule:

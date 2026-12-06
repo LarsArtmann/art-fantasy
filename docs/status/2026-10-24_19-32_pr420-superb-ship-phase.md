@@ -94,7 +94,7 @@ additive AGENTS.md edit). Three confessions, honestly ranked:
    rework is fresh, not just my additions. The govulncheck bullet (b.1) is
    exactly the class of staleness this PR exists to remove from linting.
 2. **Wrong first diagnosis on the body-edit failure:** the assert that
-   failed was `old_d` (the line is a `- [x]` checkbox, my anchor had `- `
+   failed was `old_d` (the line is a `- [x]` checkbox, my anchor had `-`
    bullet), but I first "fixed" the nolint bullet's quoting — two wasted
    round trips. Evidence-first (print the failing anchor's exact bytes)
    beats guessing.
@@ -144,6 +144,7 @@ thread from this session. Everything else is b/c list hygiene.
 Report #1 items 1-20 (P0/P1) are consumed except as noted. Live list:
 
 **Immediate (this PR)**
+
 1. Patch the stale govulncheck Test-plan bullet (past tense or drop).
 2. Decide + answer the `xai/` drift question (possibly raise upstream).
 3. Dispose of the pre-existing `M AGENTS.md` in art-fantasy.
@@ -165,15 +166,15 @@ Report #1 items 1-20 (P0/P1) are consumed except as noted. Live list:
 **Environment / hygiene**
 16. libffi.so.8 for local kronk tests (nix devShell or documented skip).
 17. Harvest report #1 + #2 f-lists into a TODO_LIST (home: decide — fantasy
-    is upstream's repo; Lars-local tracking probably belongs in my-crush
-    docs or the crush-config repo).
+is upstream's repo; Lars-local tracking probably belongs in my-crush
+docs or the crush-config repo).
 18. Keep `docs/drafts/420-*.md` until PR merges, then archive/prune.
 19. Add "post-push checklist" (e.3) to my-crush AGENTS.md fork workflow.
 20. Consider a tiny my-crush script: probe-anchored body-edit helper
-    (count-check all anchors, then transform) to kill the d.2 class.
+(count-check all anchors, then transform) to kill the d.2 class.
 21. Next session: re-check #420 for review/CI; re-check #95 discussion.
 22. After #421 and #420 both merge, verify the golden matrix still covers
-    the helper (nothing dropped in any rebase).
+the helper (nothing dropped in any rebase).
 
 Nothing else warrants 23-50 padding; stopping at real items.
 
@@ -190,4 +191,4 @@ Nothing else warrants 23-50 padding; stopping at real items.
 
 ---
 
-*Report ends. Waiting for instructions.*
+_Report ends. Waiting for instructions._

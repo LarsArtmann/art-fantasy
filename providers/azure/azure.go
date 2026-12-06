@@ -32,7 +32,9 @@ const (
 // * https://resource-id.cognitiveservices.azure.com;
 // * https://resource-id.services.ai.azure.com/api/projects/project-name;
 // * resource-id.openai.azure.com.
-var azureURLPattern = regexp.MustCompile(`^(?:https?://)?([a-zA-Z0-9-]+)\.(?:openai|cognitiveservices|services\.ai)\.azure\.com(?:/.*)?$`)
+var azureURLPattern = regexp.MustCompile(
+	`^(?:https?://)?([a-zA-Z0-9-]+)\.(?:openai|cognitiveservices|services\.ai)\.azure\.com(?:/.*)?$`,
+)
 
 // Option defines a function that configures Azure provider options.
 type Option = func(*options)
@@ -45,6 +47,7 @@ func New(opts ...Option) (fantasy.Provider, error) {
 	for _, opt := range opts {
 		opt(&o)
 	}
+
 	return openai.New(
 		append(
 			o.openaiOptions,
@@ -72,12 +75,14 @@ func parseAzureURL(baseURL string) string {
 	matches := azureURLPattern.FindStringSubmatch(baseURL)
 	if len(matches) >= 2 {
 		resourceID := matches[1]
+
 		return fmt.Sprintf("https://%s.openai.azure.com/openai/v1", resourceID)
 	}
 	// fallback to use the provided url
 	if !strings.HasPrefix(baseURL, "http://") && !strings.HasPrefix(baseURL, "https://") {
 		return "https://" + baseURL
 	}
+
 	return baseURL
 }
 

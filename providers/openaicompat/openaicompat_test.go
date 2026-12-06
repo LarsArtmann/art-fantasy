@@ -352,105 +352,111 @@ func TestToPromptFunc_DropsEmptyMessages(t *testing.T) {
 		require.Empty(t, warnings)
 	})
 
-	t.Run("should add reasoning_content to tool call messages only when the message itself reasoned", func(t *testing.T) {
-		t.Parallel()
+	t.Run(
+		"should add reasoning_content to tool call messages only when the message itself reasoned",
+		func(t *testing.T) {
+			t.Parallel()
 
-		// reasoning_content presence is decided per message from its own
-		// reasoning part, never from conversation history. This keeps
-		// resubmitted history byte-stable for prefix caches (see #330),
-		// while still emitting the (possibly empty) field that providers
-		// like Kimi require on assistant tool-call messages.
-		prompt := fantasy.Prompt{
-			{
-				Role: fantasy.MessageRoleUser,
-				Content: []fantasy.MessagePart{
-					fantasy.TextPart{Text: "What is 2+2?"},
-				},
-			},
-			{
-				// First turn has reasoning
-				Role: fantasy.MessageRoleAssistant,
-				Content: []fantasy.MessagePart{
-					fantasy.ReasoningPart{Text: "Simple math."},
-					fantasy.TextPart{Text: "Four"},
-				},
-			},
-			{
-				Role: fantasy.MessageRoleUser,
-				Content: []fantasy.MessagePart{
-					fantasy.TextPart{Text: "Now try a tool call"},
-				},
-			},
-			{
-				// Tool call WITHOUT reasoning on this turn
-				Role: fantasy.MessageRoleAssistant,
-				Content: []fantasy.MessagePart{
-					fantasy.ToolCallPart{
-						ToolCallID: "call_1",
-						ToolName:   "execute",
-						Input:      `{"command":"echo 4"}`,
+			// reasoning_content presence is decided per message from its own
+			// reasoning part, never from conversation history. This keeps
+			// resubmitted history byte-stable for prefix caches (see #330),
+			// while still emitting the (possibly empty) field that providers
+			// like Kimi require on assistant tool-call messages.
+			prompt := fantasy.Prompt{
+				{
+					Role: fantasy.MessageRoleUser,
+					Content: []fantasy.MessagePart{
+						fantasy.TextPart{Text: "What is 2+2?"},
 					},
 				},
-			},
-		}
-
-		messages, warnings := ToPromptFunc(prompt, "", "")
-
-		require.Empty(t, warnings)
-		require.Len(t, messages, 4)
-
-		// The reasoning turn keeps its reasoning_content.
-		reasoningMsg := messages[1].OfAssistant
-		require.NotNil(t, reasoningMsg)
-		rc, ok := reasoningMsg.ExtraFields()["reasoning_content"]
-		require.True(t, ok)
-		require.Equal(t, "Simple math.", rc)
-
-		// The tool-call message has no reasoning part of its own, so no
-		// reasoning_content is manufactured for it.
-		msg := messages[3].OfAssistant
-		require.NotNil(t, msg)
-		_, hasReasoning := msg.ExtraFields()["reasoning_content"]
-		require.False(t, hasReasoning, "reasoning_content must not be synthesized from history (see #330)")
-	})
-
-	t.Run("should emit empty reasoning_content when the tool call message has an empty reasoning part", func(t *testing.T) {
-		t.Parallel()
-
-		// A present-but-empty reasoning part on the message itself still
-		// emits reasoning_content: "" (present), satisfying providers like
-		// Kimi while staying byte-stable.
-		prompt := fantasy.Prompt{
-			{
-				Role: fantasy.MessageRoleUser,
-				Content: []fantasy.MessagePart{
-					fantasy.TextPart{Text: "Run it"},
-				},
-			},
-			{
-				Role: fantasy.MessageRoleAssistant,
-				Content: []fantasy.MessagePart{
-					fantasy.ReasoningPart{Text: ""},
-					fantasy.ToolCallPart{
-						ToolCallID: "call_1",
-						ToolName:   "execute",
-						Input:      `{"command":"echo 4"}`,
+				{
+					// First turn has reasoning
+					Role: fantasy.MessageRoleAssistant,
+					Content: []fantasy.MessagePart{
+						fantasy.ReasoningPart{Text: "Simple math."},
+						fantasy.TextPart{Text: "Four"},
 					},
 				},
-			},
-		}
+				{
+					Role: fantasy.MessageRoleUser,
+					Content: []fantasy.MessagePart{
+						fantasy.TextPart{Text: "Now try a tool call"},
+					},
+				},
+				{
+					// Tool call WITHOUT reasoning on this turn
+					Role: fantasy.MessageRoleAssistant,
+					Content: []fantasy.MessagePart{
+						fantasy.ToolCallPart{
+							ToolCallID: "call_1",
+							ToolName:   "execute",
+							Input:      `{"command":"echo 4"}`,
+						},
+					},
+				},
+			}
 
-		messages, warnings := ToPromptFunc(prompt, "", "")
+			messages, warnings := ToPromptFunc(prompt, "", "")
 
-		require.Empty(t, warnings)
-		require.Len(t, messages, 2)
+			require.Empty(t, warnings)
+			require.Len(t, messages, 4)
 
-		msg := messages[1].OfAssistant
-		require.NotNil(t, msg)
-		reasoningContent, hasReasoning := msg.ExtraFields()["reasoning_content"]
-		require.True(t, hasReasoning, "present-but-empty reasoning part must emit reasoning_content")
-		require.Equal(t, "", reasoningContent)
-	})
+			// The reasoning turn keeps its reasoning_content.
+			reasoningMsg := messages[1].OfAssistant
+			require.NotNil(t, reasoningMsg)
+			rc, ok := reasoningMsg.ExtraFields()["reasoning_content"]
+			require.True(t, ok)
+			require.Equal(t, "Simple math.", rc)
+
+			// The tool-call message has no reasoning part of its own, so no
+			// reasoning_content is manufactured for it.
+			msg := messages[3].OfAssistant
+			require.NotNil(t, msg)
+			_, hasReasoning := msg.ExtraFields()["reasoning_content"]
+			require.False(t, hasReasoning, "reasoning_content must not be synthesized from history (see #330)")
+		},
+	)
+
+	t.Run(
+		"should emit empty reasoning_content when the tool call message has an empty reasoning part",
+		func(t *testing.T) {
+			t.Parallel()
+
+			// A present-but-empty reasoning part on the message itself still
+			// emits reasoning_content: "" (present), satisfying providers like
+			// Kimi while staying byte-stable.
+			prompt := fantasy.Prompt{
+				{
+					Role: fantasy.MessageRoleUser,
+					Content: []fantasy.MessagePart{
+						fantasy.TextPart{Text: "Run it"},
+					},
+				},
+				{
+					Role: fantasy.MessageRoleAssistant,
+					Content: []fantasy.MessagePart{
+						fantasy.ReasoningPart{Text: ""},
+						fantasy.ToolCallPart{
+							ToolCallID: "call_1",
+							ToolName:   "execute",
+							Input:      `{"command":"echo 4"}`,
+						},
+					},
+				},
+			}
+
+			messages, warnings := ToPromptFunc(prompt, "", "")
+
+			require.Empty(t, warnings)
+			require.Len(t, messages, 2)
+
+			msg := messages[1].OfAssistant
+			require.NotNil(t, msg)
+			reasoningContent, hasReasoning := msg.ExtraFields()["reasoning_content"]
+			require.True(t, hasReasoning, "present-but-empty reasoning part must emit reasoning_content")
+			require.Empty(t, reasoningContent)
+		},
+	)
 
 	t.Run("should drop user messages without visible content", func(t *testing.T) {
 		t.Parallel()
@@ -568,7 +574,7 @@ func TestToPromptFunc_ContentExtraFields(t *testing.T) {
 		msg := messages[0].OfUser
 		require.NotNil(t, msg)
 		// Should use content array format when cache_control is present
-		require.Equal(t, "", msg.Content.OfString.Value)
+		require.Empty(t, msg.Content.OfString.Value)
 		require.NotNil(t, msg.Content.OfArrayOfContentParts)
 		require.Len(t, msg.Content.OfArrayOfContentParts, 1)
 
@@ -580,6 +586,7 @@ func TestToPromptFunc_ContentExtraFields(t *testing.T) {
 		extraFields := textBlock.ExtraFields()
 		cacheControl, hasCacheControl := extraFields["cache_control"]
 		require.True(t, hasCacheControl)
+
 		cacheMap, ok := cacheControl.(map[string]string)
 		require.True(t, ok)
 		require.Equal(t, "ephemeral", cacheMap["type"])
@@ -618,7 +625,7 @@ func TestToPromptFunc_ContentExtraFields(t *testing.T) {
 		systemMsg := messages[0].OfSystem
 		require.NotNil(t, systemMsg)
 		// Should use content array format when cache_control is present
-		require.Equal(t, "", systemMsg.Content.OfString.Value)
+		require.Empty(t, systemMsg.Content.OfString.Value)
 		require.NotNil(t, systemMsg.Content.OfArrayOfContentParts)
 		require.Len(t, systemMsg.Content.OfArrayOfContentParts, 1)
 
@@ -629,6 +636,7 @@ func TestToPromptFunc_ContentExtraFields(t *testing.T) {
 		extraFields := textBlock.ExtraFields()
 		cacheControl, hasCacheControl := extraFields["cache_control"]
 		require.True(t, hasCacheControl)
+
 		cacheMap, ok := cacheControl.(map[string]string)
 		require.True(t, ok)
 		require.Equal(t, "ephemeral", cacheMap["type"])
@@ -667,7 +675,7 @@ func TestToPromptFunc_ContentExtraFields(t *testing.T) {
 		assistantMsg := messages[1].OfAssistant
 		require.NotNil(t, assistantMsg)
 		// Should use content array format when cache_control is present
-		require.Equal(t, "", assistantMsg.Content.OfString.Value)
+		require.Empty(t, assistantMsg.Content.OfString.Value)
 		require.NotNil(t, assistantMsg.Content.OfArrayOfContentParts)
 		require.Len(t, assistantMsg.Content.OfArrayOfContentParts, 1)
 
@@ -679,6 +687,7 @@ func TestToPromptFunc_ContentExtraFields(t *testing.T) {
 		extraFields := textBlock.ExtraFields()
 		cacheControl, hasCacheControl := extraFields["cache_control"]
 		require.True(t, hasCacheControl)
+
 		cacheMap, ok := cacheControl.(map[string]string)
 		require.True(t, ok)
 		require.Equal(t, "ephemeral", cacheMap["type"])
@@ -704,7 +713,7 @@ func TestToPromptFunc_ContentExtraFields(t *testing.T) {
 		msg := messages[0].OfUser
 		require.NotNil(t, msg)
 		// Should use string format when no cache_control
-		require.NotEqual(t, "", msg.Content.OfString.Value)
+		require.NotEmpty(t, msg.Content.OfString.Value)
 		require.Equal(t, "Hello", msg.Content.OfString.Value)
 		require.Nil(t, msg.Content.OfArrayOfContentParts)
 	})
@@ -737,7 +746,7 @@ func TestToPromptFunc_ContentExtraFields(t *testing.T) {
 		msg := messages[0].OfUser
 		require.NotNil(t, msg)
 		// Should use content array format since one part has cache_control
-		require.Equal(t, "", msg.Content.OfString.Value)
+		require.Empty(t, msg.Content.OfString.Value)
 		require.NotNil(t, msg.Content.OfArrayOfContentParts)
 		require.Len(t, msg.Content.OfArrayOfContentParts, 2)
 
@@ -754,6 +763,7 @@ func TestToPromptFunc_ContentExtraFields(t *testing.T) {
 		extraFields := secondBlock.ExtraFields()
 		cacheControl, hasCacheControl := extraFields["cache_control"]
 		require.True(t, hasCacheControl)
+
 		cacheMap, ok := cacheControl.(map[string]string)
 		require.True(t, ok)
 		require.Equal(t, "ephemeral", cacheMap["type"])
@@ -788,7 +798,7 @@ func TestToPromptFunc_ContentExtraFields(t *testing.T) {
 		msg := messages[0].OfUser
 		require.NotNil(t, msg)
 		// Should use content array format due to message-level cache_control
-		require.Equal(t, "", msg.Content.OfString.Value)
+		require.Empty(t, msg.Content.OfString.Value)
 		require.NotNil(t, msg.Content.OfArrayOfContentParts)
 		require.Len(t, msg.Content.OfArrayOfContentParts, 1)
 
@@ -800,6 +810,7 @@ func TestToPromptFunc_ContentExtraFields(t *testing.T) {
 		extraFields := textBlock.ExtraFields()
 		cacheControl, hasCacheControl := extraFields["cache_control"]
 		require.True(t, hasCacheControl)
+
 		cacheMap, ok := cacheControl.(map[string]string)
 		require.True(t, ok)
 		require.Equal(t, "ephemeral", cacheMap["type"])
@@ -889,7 +900,7 @@ func TestToPromptFunc_ContentExtraFields(t *testing.T) {
 		assistantMsg := messages[0].OfAssistant
 		require.NotNil(t, assistantMsg)
 		// Tool calls force the multi-part path; cache_control must still survive.
-		require.Equal(t, "", assistantMsg.Content.OfString.Value)
+		require.Empty(t, assistantMsg.Content.OfString.Value)
 		require.Len(t, assistantMsg.Content.OfArrayOfContentParts, 1)
 		require.Len(t, assistantMsg.ToolCalls, 1)
 
@@ -977,7 +988,11 @@ func TestToPromptFunc_MixedTextSegmentOrder(t *testing.T) {
 	require.Equal(t, "A", blocks[0].OfText.Text)
 	require.Equal(t, "B", blocks[1].OfText.Text)
 	require.Equal(t, "C", blocks[2].OfText.Text)
-	require.Equal(t, map[string]any{"cache_control": map[string]string{"type": "ephemeral"}}, blocks[1].OfText.ExtraFields())
+	require.Equal(
+		t,
+		map[string]any{"cache_control": map[string]string{"type": "ephemeral"}},
+		blocks[1].OfText.ExtraFields(),
+	)
 }
 
 // A reasoning-only assistant turn must be dropped: it serializes with
@@ -1001,6 +1016,7 @@ func TestToPromptFunc_ReasoningOnlyTurnDropped(t *testing.T) {
 	require.Len(t, warnings, 1)
 	require.Contains(t, warnings[0].Message, "dropping empty assistant message")
 	require.Len(t, messages, 2, "reasoning-only assistant turn must be dropped")
+
 	for _, m := range messages {
 		require.NotNil(t, m.OfUser, "only user messages remain")
 	}
@@ -1053,6 +1069,7 @@ func TestToPromptFunc_CanceledThinkingTurnDropped(t *testing.T) {
 		if m.OfAssistant == nil {
 			continue
 		}
+
 		valid := !param.IsOmitted(m.OfAssistant.Content.OfString) ||
 			len(m.OfAssistant.Content.OfArrayOfContentParts) > 0 ||
 			len(m.OfAssistant.ToolCalls) > 0

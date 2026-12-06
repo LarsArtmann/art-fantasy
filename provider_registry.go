@@ -1,15 +1,16 @@
 package fantasy
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"sync"
 )
 
 // providerDataJSON is the serialized wrapper used by the registry.
 type providerDataJSON struct {
-	Type string          `json:"type"`
-	Data json.RawMessage `json:"data"`
+	Type string         `json:"type"`
+	Data jsontext.Value `json:"data"`
 }
 
 // UnmarshalFunc converts raw JSON into a ProviderOptionsData implementation.
@@ -39,29 +40,33 @@ func unmarshalProviderData(data []byte) (ProviderOptionsData, error) {
 	}
 
 	unmarshalFn := val.(UnmarshalFunc) //nolint:forcetypeassert // type enforced by RegisterProviderType
+
 	return unmarshalFn(pj.Data)
 }
 
 // unmarshalProviderDataMap is a helper for unmarshaling maps of provider data.
-func unmarshalProviderDataMap(data map[string]json.RawMessage) (map[string]ProviderOptionsData, error) {
+func unmarshalProviderDataMap(data map[string]jsontext.Value) (map[string]ProviderOptionsData, error) {
 	result := make(map[string]ProviderOptionsData)
+
 	for provider, rawData := range data {
 		providerData, err := unmarshalProviderData(rawData)
 		if err != nil {
 			return nil, fmt.Errorf("failed to unmarshal provider data for %s: %w", provider, err)
 		}
+
 		result[provider] = providerData
 	}
+
 	return result, nil
 }
 
 // UnmarshalProviderOptions unmarshals a map of provider options by type.
-func UnmarshalProviderOptions(data map[string]json.RawMessage) (ProviderOptions, error) {
+func UnmarshalProviderOptions(data map[string]jsontext.Value) (ProviderOptions, error) {
 	return unmarshalProviderDataMap(data)
 }
 
 // UnmarshalProviderMetadata unmarshals a map of provider metadata by type.
-func UnmarshalProviderMetadata(data map[string]json.RawMessage) (ProviderMetadata, error) {
+func UnmarshalProviderMetadata(data map[string]jsontext.Value) (ProviderMetadata, error) {
 	return unmarshalProviderDataMap(data)
 }
 
@@ -82,7 +87,7 @@ func MarshalProviderType[T any](typeID string, data T) ([]byte, error) {
 
 	return json.Marshal(providerDataJSON{
 		Type: typeID,
-		Data: json.RawMessage(rawData),
+		Data: jsontext.Value(rawData),
 	})
 }
 

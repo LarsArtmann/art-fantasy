@@ -24,6 +24,7 @@ func TestVercelCommon(t *testing.T) {
 	for _, m := range vercelTestModels {
 		pairs = append(pairs, builderPair{m.name, vercelBuilder(m.model), nil, nil})
 	}
+
 	testCommon(t, pairs)
 }
 
@@ -44,12 +45,15 @@ func TestVercelThinking(t *testing.T) {
 	}
 
 	var pairs []builderPair
+
 	for _, m := range vercelTestModels {
 		if !m.reasoning {
 			continue
 		}
+
 		pairs = append(pairs, builderPair{m.name, vercelBuilder(m.model), opts, nil})
 	}
+
 	testThinking(t, pairs, testVercelThinking)
 
 	// test anthropic signature
@@ -67,10 +71,12 @@ func testVercelThinkingWithSignature(t *testing.T, result *fantasy.AgentResult) 
 			for _, content := range msg.Content {
 				if content.GetType() == fantasy.ContentTypeReasoning {
 					reasoningContentCount += 1
+
 					reasoningContent, ok := fantasy.AsContentType[fantasy.ReasoningPart](content)
 					if !ok {
 						continue
 					}
+
 					if len(reasoningContent.ProviderOptions) == 0 {
 						continue
 					}
@@ -79,9 +85,11 @@ func testVercelThinkingWithSignature(t *testing.T, result *fantasy.AgentResult) 
 					if !ok {
 						continue
 					}
+
 					if reasoningContent.Text != "" {
 						if typed, ok := anthropicReasoningMetadata.(*anthropic.ReasoningOptionMetadata); ok {
 							require.NotEmpty(t, typed.Signature)
+
 							signaturesCount += 1
 						}
 					}
@@ -89,8 +97,9 @@ func testVercelThinkingWithSignature(t *testing.T, result *fantasy.AgentResult) 
 			}
 		}
 	}
-	require.Greater(t, reasoningContentCount, 0)
-	require.Greater(t, signaturesCount, 0)
+
+	require.Positive(t, reasoningContentCount)
+	require.Positive(t, signaturesCount)
 	require.Equal(t, reasoningContentCount, signaturesCount)
 	// we also add the anthropic metadata so test that
 	testAnthropicThinking(t, result)
@@ -98,6 +107,7 @@ func testVercelThinkingWithSignature(t *testing.T, result *fantasy.AgentResult) 
 
 func testVercelThinking(t *testing.T, result *fantasy.AgentResult) {
 	reasoningContentCount := 0
+
 	for _, step := range result.Steps {
 		for _, msg := range step.Messages {
 			for _, content := range msg.Content {
@@ -107,7 +117,8 @@ func testVercelThinking(t *testing.T, result *fantasy.AgentResult) {
 			}
 		}
 	}
-	require.Greater(t, reasoningContentCount, 0)
+
+	require.Positive(t, reasoningContentCount)
 }
 
 func vercelBuilder(model string) builderFunc {
@@ -119,6 +130,7 @@ func vercelBuilder(model string) builderFunc {
 		if err != nil {
 			return nil, err
 		}
+
 		return provider.LanguageModel(t.Context(), model)
 	}
 }

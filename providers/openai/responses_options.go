@@ -2,7 +2,8 @@
 package openai
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"regexp"
 	"slices"
 	"strings"
@@ -25,6 +26,7 @@ func init() {
 		if err := json.Unmarshal(data, &v); err != nil {
 			return nil, err
 		}
+
 		return &v, nil
 	})
 	fantasy.RegisterProviderType(TypeResponsesProviderOptions, func(data []byte) (fantasy.ProviderOptionsData, error) {
@@ -32,20 +34,26 @@ func init() {
 		if err := json.Unmarshal(data, &v); err != nil {
 			return nil, err
 		}
+
 		return &v, nil
 	})
-	fantasy.RegisterProviderType(TypeResponsesReasoningMetadata, func(data []byte) (fantasy.ProviderOptionsData, error) {
-		var v ResponsesReasoningMetadata
-		if err := json.Unmarshal(data, &v); err != nil {
-			return nil, err
-		}
-		return &v, nil
-	})
+	fantasy.RegisterProviderType(
+		TypeResponsesReasoningMetadata,
+		func(data []byte) (fantasy.ProviderOptionsData, error) {
+			var v ResponsesReasoningMetadata
+			if err := json.Unmarshal(data, &v); err != nil {
+				return nil, err
+			}
+
+			return &v, nil
+		},
+	)
 	fantasy.RegisterProviderType(TypeWebSearchCallMetadata, func(data []byte) (fantasy.ProviderOptionsData, error) {
 		var v WebSearchCallMetadata
 		if err := json.Unmarshal(data, &v); err != nil {
 			return nil, err
 		}
+
 		return &v, nil
 	})
 }
@@ -56,7 +64,7 @@ type ResponsesProviderMetadata struct {
 	ResponseID string `json:"response_id"`
 	// ExtraFields holds non-standard response fields, including any
 	// captured via [LanguageModelHeaderFunc].
-	ExtraFields map[string]json.RawMessage `json:"extra_fields,omitempty"`
+	ExtraFields map[string]jsontext.Value `json:"extra_fields,omitempty"`
 }
 
 // ExtraField unmarshals the extra field with the given key, if present,
@@ -65,10 +73,12 @@ func (m *ResponsesProviderMetadata) ExtraField(key string, target any) bool {
 	if m == nil || m.ExtraFields == nil {
 		return false
 	}
+
 	raw, ok := m.ExtraFields[key]
 	if !ok {
 		return false
 	}
+
 	return json.Unmarshal(raw, target) == nil
 }
 
@@ -80,17 +90,21 @@ func (*ResponsesProviderMetadata) Options() {}
 // MarshalJSON implements custom JSON marshaling with type info for ResponsesProviderMetadata.
 func (m ResponsesProviderMetadata) MarshalJSON() ([]byte, error) {
 	type plain ResponsesProviderMetadata
+
 	return fantasy.MarshalProviderType(TypeResponsesProviderMetadata, plain(m))
 }
 
 // UnmarshalJSON implements custom JSON unmarshaling with type info for ResponsesProviderMetadata.
 func (m *ResponsesProviderMetadata) UnmarshalJSON(data []byte) error {
 	type plain ResponsesProviderMetadata
+
 	var p plain
 	if err := fantasy.UnmarshalProviderType(data, &p); err != nil {
 		return err
 	}
+
 	*m = ResponsesProviderMetadata(p)
+
 	return nil
 }
 
@@ -107,17 +121,21 @@ func (*ResponsesReasoningMetadata) Options() {}
 // MarshalJSON implements custom JSON marshaling with type info for ResponsesReasoningMetadata.
 func (m ResponsesReasoningMetadata) MarshalJSON() ([]byte, error) {
 	type plain ResponsesReasoningMetadata
+
 	return fantasy.MarshalProviderType(TypeResponsesReasoningMetadata, plain(m))
 }
 
 // UnmarshalJSON implements custom JSON unmarshaling with type info for ResponsesReasoningMetadata.
 func (m *ResponsesReasoningMetadata) UnmarshalJSON(data []byte) error {
 	type plain ResponsesReasoningMetadata
+
 	var p plain
 	if err := fantasy.UnmarshalProviderType(data, &p); err != nil {
 		return err
 	}
+
 	*m = ResponsesReasoningMetadata(p)
+
 	return nil
 }
 
@@ -191,17 +209,21 @@ func (*ResponsesProviderOptions) Options() {}
 // MarshalJSON implements custom JSON marshaling with type info for ResponsesProviderOptions.
 func (o ResponsesProviderOptions) MarshalJSON() ([]byte, error) {
 	type plain ResponsesProviderOptions
+
 	return fantasy.MarshalProviderType(TypeResponsesProviderOptions, plain(o))
 }
 
 // UnmarshalJSON implements custom JSON unmarshaling with type info for ResponsesProviderOptions.
 func (o *ResponsesProviderOptions) UnmarshalJSON(data []byte) error {
 	type plain ResponsesProviderOptions
+
 	var p plain
 	if err := fantasy.UnmarshalProviderType(data, &p); err != nil {
 		return err
 	}
+
 	*o = ResponsesProviderOptions(p)
+
 	return nil
 }
 
@@ -295,6 +317,7 @@ func ParseResponsesOptions(data map[string]any) (*ResponsesProviderOptions, erro
 	if err := fantasy.ParseOptions(data, &options); err != nil {
 		return nil, err
 	}
+
 	return &options, nil
 }
 
@@ -361,19 +384,24 @@ func WebSearchTool(opts *WebSearchToolOptions) fantasy.ProviderDefinedTool {
 	if opts == nil {
 		return tool
 	}
+
 	args := map[string]any{}
 	if opts.SearchContextSize != "" {
 		args["search_context_size"] = opts.SearchContextSize
 	}
+
 	if len(opts.AllowedDomains) > 0 {
 		args["allowed_domains"] = opts.AllowedDomains
 	}
+
 	if opts.UserLocation != nil {
 		args["user_location"] = opts.UserLocation
 	}
+
 	if len(args) > 0 {
 		tool.Args = args
 	}
+
 	return tool
 }
 
@@ -410,16 +438,20 @@ func (*WebSearchCallMetadata) Options() {}
 // MarshalJSON implements custom JSON marshaling with type info.
 func (m WebSearchCallMetadata) MarshalJSON() ([]byte, error) {
 	type plain WebSearchCallMetadata
+
 	return fantasy.MarshalProviderType(TypeWebSearchCallMetadata, plain(m))
 }
 
 // UnmarshalJSON implements custom JSON unmarshaling with type info.
 func (m *WebSearchCallMetadata) UnmarshalJSON(data []byte) error {
 	type plain WebSearchCallMetadata
+
 	var p plain
 	if err := fantasy.UnmarshalProviderType(data, &p); err != nil {
 		return err
 	}
+
 	*m = WebSearchCallMetadata(p)
+
 	return nil
 }

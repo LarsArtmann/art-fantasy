@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Example of a simple typed tool using the function approach
+// Example of a simple typed tool using the function approach.
 type CalculatorInput struct {
 	Expression string `json:"expression" description:"Mathematical expression to evaluate"`
 }
@@ -22,6 +22,7 @@ func TestTypedToolFuncExample(t *testing.T) {
 			if input.Expression == "2+2" {
 				return NewTextResponse("4"), nil
 			}
+
 			return NewTextErrorResponse("unsupported expression"), nil
 		},
 	)
@@ -48,7 +49,7 @@ func TestTypedToolFuncExample(t *testing.T) {
 func TestEnumToolExample(t *testing.T) {
 	type WeatherInput struct {
 		Location string `json:"location" description:"City name"`
-		Units    string `json:"units" enum:"celsius,fahrenheit" description:"Temperature units"`
+		Units    string `json:"units"    description:"Temperature units" enum:"celsius,fahrenheit"`
 	}
 
 	// Create a weather tool with enum support
@@ -60,6 +61,7 @@ func TestEnumToolExample(t *testing.T) {
 			if input.Units == "fahrenheit" {
 				temp = "72°F"
 			}
+
 			return NewTextResponse(fmt.Sprintf("Weather in %s: %s, sunny", input.Location, temp)), nil
 		},
 	)

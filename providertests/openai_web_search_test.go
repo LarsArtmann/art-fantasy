@@ -19,10 +19,12 @@ func openAIWebSearchBuilder(model string) builderFunc {
 			openai.WithHTTPClient(&http.Client{Transport: r}),
 			openai.WithUseResponsesAPI(),
 		}
+
 		provider, err := openai.New(opts...)
 		if err != nil {
 			return nil, err
 		}
+
 		return provider.LanguageModel(t.Context(), model)
 	}
 }
@@ -56,8 +58,11 @@ func TestOpenAIWebSearch(t *testing.T) {
 		require.Contains(t, got, "Tokyo", "response should mention Tokyo")
 
 		// Walk the steps and verify web search content was produced.
-		var sources []fantasy.SourceContent
-		var providerToolCalls []fantasy.ToolCallContent
+		var (
+			sources           []fantasy.SourceContent
+			providerToolCalls []fantasy.ToolCallContent
+		)
+
 		for _, step := range result.Steps {
 			for _, c := range step.Content {
 				switch v := c.(type) {
@@ -105,8 +110,11 @@ func TestOpenAIWebSearch(t *testing.T) {
 		require.Contains(t, got, "Tokyo", "response should mention Tokyo")
 
 		// Verify provider-executed tool calls and results in steps.
-		var providerToolCalls []fantasy.ToolCallContent
-		var providerToolResults []fantasy.ToolResultContent
+		var (
+			providerToolCalls   []fantasy.ToolCallContent
+			providerToolResults []fantasy.ToolResultContent
+		)
+
 		for _, step := range result.Steps {
 			for _, c := range step.Content {
 				switch v := c.(type) {
@@ -121,6 +129,7 @@ func TestOpenAIWebSearch(t *testing.T) {
 				}
 			}
 		}
+
 		require.NotEmpty(t, providerToolCalls, "should have provider-executed tool calls")
 		require.Equal(t, "web_search", providerToolCalls[0].ToolName)
 		require.NotEmpty(t, providerToolResults, "should have provider-executed tool results")

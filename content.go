@@ -2,7 +2,7 @@ package fantasy
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 )
 
 // ProviderOptionsData is an interface for provider-specific options data.
@@ -152,6 +152,7 @@ func AsContentType[T Content](content Content) (T, bool) {
 	if content == nil {
 		return zero, false
 	}
+
 	switch v := any(content).(type) {
 	case T:
 		return v, true
@@ -168,6 +169,7 @@ func AsMessagePart[T MessagePart](content MessagePart) (T, bool) {
 	if content == nil {
 		return zero, false
 	}
+
 	switch v := any(content).(type) {
 	case T:
 		return v, true
@@ -327,6 +329,7 @@ func AsToolResultOutputType[T ToolResultOutputContent](content ToolResultOutputC
 	if content == nil {
 		return zero, false
 	}
+
 	switch v := any(content).(type) {
 	case T:
 		return v, true
@@ -439,7 +442,7 @@ type ToolCallContent struct {
 	// Additional provider-specific metadata for the tool call.
 	ProviderMetadata ProviderMetadata `json:"provider_metadata"`
 	// Whether this tool call is invalid (failed validation/parsing)
-	Invalid bool `json:"invalid,omitempty"`
+	Invalid bool `json:"invalid,omitzero"`
 	// Error that occurred during validation/parsing (only set if Invalid is true)
 	ValidationError error `json:"validation_error,omitempty"`
 }
@@ -467,7 +470,7 @@ type ToolResultContent struct {
 	// StopTurn indicates that the agent loop should stop after this result.
 	// The tool result is still delivered to the model's context, but the model
 	// does not get another chance to make tool calls in the same turn.
-	StopTurn bool `json:"stop_turn,omitempty"`
+	StopTurn bool `json:"stop_turn,omitzero"`
 }
 
 // GetType returns the type of the tool result content.

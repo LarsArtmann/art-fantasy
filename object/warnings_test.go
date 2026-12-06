@@ -2,7 +2,7 @@ package object
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"reflect"
 	"testing"
 
@@ -16,7 +16,7 @@ type warningsStreamModel struct {
 }
 
 func (m *warningsStreamModel) Generate(context.Context, fantasy.Call) (*fantasy.Response, error) {
-	return nil, fmt.Errorf("not implemented")
+	return nil, errors.New("not implemented")
 }
 
 func (m *warningsStreamModel) Stream(context.Context, fantasy.Call) (fantasy.StreamResponse, error) {
@@ -30,11 +30,11 @@ func (m *warningsStreamModel) Stream(context.Context, fantasy.Call) (fantasy.Str
 }
 
 func (m *warningsStreamModel) GenerateObject(context.Context, fantasy.ObjectCall) (*fantasy.ObjectResponse, error) {
-	return nil, fmt.Errorf("not implemented")
+	return nil, errors.New("not implemented")
 }
 
 func (m *warningsStreamModel) StreamObject(context.Context, fantasy.ObjectCall) (fantasy.ObjectStreamResponse, error) {
-	return nil, fmt.Errorf("not implemented")
+	return nil, errors.New("not implemented")
 }
 
 func (m *warningsStreamModel) Provider() string { return "mock" }
@@ -49,24 +49,32 @@ func TestStreamWithToolAccumulatesWarnings(t *testing.T) {
 
 	model := &warningsStreamModel{parts: []fantasy.StreamPart{
 		{Type: fantasy.StreamPartTypeTextDelta, Delta: `{"name":"lasagna"}`},
-		{Type: fantasy.StreamPartTypeWarnings, Warnings: []fantasy.CallWarning{{Type: fantasy.CallWarningTypeOther, Message: "first"}}},
-		{Type: fantasy.StreamPartTypeWarnings, Warnings: []fantasy.CallWarning{{Type: fantasy.CallWarningTypeOther, Message: "second"}}},
+		{
+			Type:     fantasy.StreamPartTypeWarnings,
+			Warnings: []fantasy.CallWarning{{Type: fantasy.CallWarningTypeOther, Message: "first"}},
+		},
+		{
+			Type:     fantasy.StreamPartTypeWarnings,
+			Warnings: []fantasy.CallWarning{{Type: fantasy.CallWarningTypeOther, Message: "second"}},
+		},
 		{Type: fantasy.StreamPartTypeFinish, FinishReason: fantasy.FinishReasonStop},
 	}}
 
 	stream, err := StreamWithTool(t.Context(), model, fantasy.ObjectCall{
 		Prompt: fantasy.Prompt{fantasy.NewUserMessage("generate")},
-		Schema: schema.Generate(reflect.TypeOf(testRecipe{})),
+		Schema: schema.Generate(reflect.TypeFor[testRecipe]()),
 	})
 	require.NoError(t, err)
 
 	var finish *fantasy.ObjectStreamPart
+
 	for part := range stream {
 		if part.Type == fantasy.ObjectStreamPartTypeFinish {
 			p := part
 			finish = &p
 		}
 	}
+
 	require.NotNil(t, finish)
 	require.Len(t, finish.Warnings, 2)
 	require.Equal(t, "first", finish.Warnings[0].Message)
@@ -78,24 +86,32 @@ func TestStreamWithTextAccumulatesWarnings(t *testing.T) {
 
 	model := &warningsStreamModel{parts: []fantasy.StreamPart{
 		{Type: fantasy.StreamPartTypeTextDelta, Delta: `{"name":"lasagna"}`},
-		{Type: fantasy.StreamPartTypeWarnings, Warnings: []fantasy.CallWarning{{Type: fantasy.CallWarningTypeOther, Message: "first"}}},
-		{Type: fantasy.StreamPartTypeWarnings, Warnings: []fantasy.CallWarning{{Type: fantasy.CallWarningTypeOther, Message: "second"}}},
+		{
+			Type:     fantasy.StreamPartTypeWarnings,
+			Warnings: []fantasy.CallWarning{{Type: fantasy.CallWarningTypeOther, Message: "first"}},
+		},
+		{
+			Type:     fantasy.StreamPartTypeWarnings,
+			Warnings: []fantasy.CallWarning{{Type: fantasy.CallWarningTypeOther, Message: "second"}},
+		},
 		{Type: fantasy.StreamPartTypeFinish, FinishReason: fantasy.FinishReasonStop},
 	}}
 
 	stream, err := StreamWithText(t.Context(), model, fantasy.ObjectCall{
 		Prompt: fantasy.Prompt{fantasy.NewUserMessage("generate")},
-		Schema: schema.Generate(reflect.TypeOf(testRecipe{})),
+		Schema: schema.Generate(reflect.TypeFor[testRecipe]()),
 	})
 	require.NoError(t, err)
 
 	var finish *fantasy.ObjectStreamPart
+
 	for part := range stream {
 		if part.Type == fantasy.ObjectStreamPartTypeFinish {
 			p := part
 			finish = &p
 		}
 	}
+
 	require.NotNil(t, finish)
 	require.Len(t, finish.Warnings, 2)
 	require.Equal(t, "first", finish.Warnings[0].Message)

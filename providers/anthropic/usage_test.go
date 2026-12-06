@@ -38,11 +38,23 @@ func TestStream_TotalTokensIncludesCache(t *testing.T) {
 	t.Parallel()
 
 	server, _ := newAnthropicStreamingServer([]string{
-		anthropicSSEEvent("message_start", `{"type":"message_start","message":{"id":"msg_cache","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":5,"output_tokens":0,"cache_creation_input_tokens":100,"cache_read_input_tokens":1000}}}`),
-		anthropicSSEEvent("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`),
-		anthropicSSEEvent("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hi"}}`),
+		anthropicSSEEvent(
+			"message_start",
+			`{"type":"message_start","message":{"id":"msg_cache","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":5,"output_tokens":0,"cache_creation_input_tokens":100,"cache_read_input_tokens":1000}}}`,
+		),
+		anthropicSSEEvent(
+			"content_block_start",
+			`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
+		),
+		anthropicSSEEvent(
+			"content_block_delta",
+			`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hi"}}`,
+		),
 		anthropicSSEEvent("content_block_stop", `{"type":"content_block_stop","index":0}`),
-		anthropicSSEEvent("message_delta", `{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":2}}`),
+		anthropicSSEEvent(
+			"message_delta",
+			`{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":2}}`,
+		),
 		anthropicSSEEvent("message_stop", `{"type":"message_stop"}`),
 	})
 	defer server.Close()
@@ -56,11 +68,13 @@ func TestStream_TotalTokensIncludesCache(t *testing.T) {
 	require.NoError(t, err)
 
 	var finish *fantasy.StreamPart
+
 	stream(func(p fantasy.StreamPart) bool {
 		if p.Type == fantasy.StreamPartTypeFinish {
 			p := p
 			finish = &p
 		}
+
 		return true
 	})
 	require.NotNil(t, finish)

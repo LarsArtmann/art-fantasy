@@ -58,6 +58,7 @@ func New(opts ...Option) (fantasy.Provider, error) {
 		openai.WithLanguageModelOptions(providerOptions.languageModelOptions...),
 		openai.WithObjectMode(objectMode),
 	)
+
 	return openai.New(providerOptions.openaiOptions...)
 }
 
@@ -109,13 +110,16 @@ func WithObjectMode(om fantasy.ObjectMode) Option {
 
 func structToMapJSON(s any) (map[string]any, error) {
 	var result map[string]any
+
 	jsonBytes, err := json.Marshal(s)
 	if err != nil {
 		return nil, err
 	}
+
 	err = json.Unmarshal(jsonBytes, &result)
 	if err != nil {
 		return nil, err
 	}
+
 	return result, nil
 }

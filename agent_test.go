@@ -3,15 +3,15 @@ package fantasy
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
-	"fmt"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
 
-// Mock tool for testing
+// Mock tool for testing.
 type mockTool struct {
 	name            string
 	providerOptions ProviderOptions
@@ -42,10 +42,11 @@ func (m *mockTool) Run(ctx context.Context, call ToolCall) (ToolResponse, error)
 	if m.executeFunc != nil {
 		return m.executeFunc(ctx, call)
 	}
+
 	return ToolResponse{Content: "mock result", IsError: false}, nil
 }
 
-// Mock language model for testing
+// Mock language model for testing.
 type mockLanguageModel struct {
 	generateFunc func(ctx context.Context, call Call) (*Response, error)
 	streamFunc   func(ctx context.Context, call Call) (StreamResponse, error)
@@ -55,6 +56,7 @@ func (m *mockLanguageModel) Generate(ctx context.Context, call Call) (*Response,
 	if m.generateFunc != nil {
 		return m.generateFunc(ctx, call)
 	}
+
 	return &Response{
 		Content: []Content{
 			TextContent{Text: "Hello, world!"},
@@ -72,7 +74,8 @@ func (m *mockLanguageModel) Stream(ctx context.Context, call Call) (StreamRespon
 	if m.streamFunc != nil {
 		return m.streamFunc(ctx, call)
 	}
-	return nil, fmt.Errorf("mock stream not implemented")
+
+	return nil, errors.New("mock stream not implemented")
 }
 
 func (m *mockLanguageModel) Provider() string {
@@ -84,14 +87,14 @@ func (m *mockLanguageModel) Model() string {
 }
 
 func (m *mockLanguageModel) GenerateObject(ctx context.Context, call ObjectCall) (*ObjectResponse, error) {
-	return nil, fmt.Errorf("mock GenerateObject not implemented")
+	return nil, errors.New("mock GenerateObject not implemented")
 }
 
 func (m *mockLanguageModel) StreamObject(ctx context.Context, call ObjectCall) (ObjectStreamResponse, error) {
-	return nil, fmt.Errorf("mock StreamObject not implemented")
+	return nil, errors.New("mock StreamObject not implemented")
 }
 
-// Test result.content - comprehensive content types (matches TS test)
+// Test result.content - comprehensive content types (matches TS test).
 func TestAgent_Generate_ResultContent_AllTypes(t *testing.T) {
 	t.Parallel()
 
@@ -105,6 +108,7 @@ func TestAgent_Generate_ResultContent_AllTypes(t *testing.T) {
 		"Test tool",
 		func(ctx context.Context, input TestInput, _ ToolCall) (ToolResponse, error) {
 			require.Equal(t, "value", input.Value)
+
 			return ToolResponse{Content: "result1", IsError: false}, nil
 		},
 	)
@@ -188,7 +192,7 @@ func TestAgent_Generate_ResultContent_AllTypes(t *testing.T) {
 	require.Equal(t, "tool1", toolResultContent.ToolName)
 }
 
-// Test result.text extraction
+// Test result.text extraction.
 func TestAgent_Generate_ResultText(t *testing.T) {
 	t.Parallel()
 
@@ -221,7 +225,7 @@ func TestAgent_Generate_ResultText(t *testing.T) {
 	require.Equal(t, "Hello, world!", text)
 }
 
-// Test result.toolCalls extraction (matches TS test exactly)
+// Test result.toolCalls extraction (matches TS test exactly).
 func TestAgent_Generate_ResultToolCalls(t *testing.T) {
 	t.Parallel()
 
@@ -289,6 +293,7 @@ func TestAgent_Generate_ResultToolCalls(t *testing.T) {
 
 	// Extract tool calls from final response (should be empty since tools don't execute)
 	var toolCalls []ToolCallContent
+
 	for _, content := range result.Response.Content {
 		if toolCall, ok := AsContentType[ToolCallContent](content); ok {
 			toolCalls = append(toolCalls, toolCall)
@@ -301,12 +306,13 @@ func TestAgent_Generate_ResultToolCalls(t *testing.T) {
 
 	// Parse and verify input
 	var input map[string]any
+
 	err = json.Unmarshal([]byte(toolCalls[0].Input), &input)
 	require.NoError(t, err)
 	require.Equal(t, "value", input["value"])
 }
 
-// Test result.toolResults extraction (matches TS test exactly)
+// Test result.toolResults extraction (matches TS test exactly).
 func TestAgent_Generate_ResultToolResults(t *testing.T) {
 	t.Parallel()
 
@@ -320,6 +326,7 @@ func TestAgent_Generate_ResultToolResults(t *testing.T) {
 		"Test tool",
 		func(ctx context.Context, input TestInput, _ ToolCall) (ToolResponse, error) {
 			require.Equal(t, "value", input.Value)
+
 			return ToolResponse{Content: "result1", IsError: false}, nil
 		},
 	)
@@ -363,6 +370,7 @@ func TestAgent_Generate_ResultToolResults(t *testing.T) {
 
 	// Extract tool results from final response
 	var toolResults []ToolResultContent
+
 	for _, content := range result.Response.Content {
 		if toolResult, ok := AsContentType[ToolResultContent](content); ok {
 			toolResults = append(toolResults, toolResult)
@@ -379,7 +387,7 @@ func TestAgent_Generate_ResultToolResults(t *testing.T) {
 	require.Equal(t, "result1", textResult.Text)
 }
 
-// Test multi-step scenario (matches TS "2 steps: initial, tool-result" test)
+// Test multi-step scenario (matches TS "2 steps: initial, tool-result" test).
 func TestAgent_Generate_MultipleSteps(t *testing.T) {
 	t.Parallel()
 
@@ -393,6 +401,7 @@ func TestAgent_Generate_MultipleSteps(t *testing.T) {
 		"Test tool",
 		func(ctx context.Context, input TestInput, _ ToolCall) (ToolResponse, error) {
 			require.Equal(t, "value", input.Value)
+
 			return ToolResponse{Content: "result1", IsError: false}, nil
 		},
 	)
@@ -434,6 +443,7 @@ func TestAgent_Generate_MultipleSteps(t *testing.T) {
 				}, nil
 			default:
 				t.Fatalf("Unexpected call count: %d", callCount)
+
 				return nil, nil
 			}
 		},
@@ -461,24 +471,28 @@ func TestAgent_Generate_MultipleSteps(t *testing.T) {
 
 	// result.toolCalls should be empty (from last step)
 	var toolCalls []ToolCallContent
+
 	for _, content := range result.Response.Content {
 		if _, ok := AsContentType[ToolCallContent](content); ok {
 			toolCalls = append(toolCalls, content.(ToolCallContent))
 		}
 	}
-	require.Len(t, toolCalls, 0)
+
+	require.Empty(t, toolCalls)
 
 	// result.toolResults should be empty (from last step)
 	var toolResults []ToolResultContent
+
 	for _, content := range result.Response.Content {
 		if _, ok := AsContentType[ToolResultContent](content); ok {
 			toolResults = append(toolResults, content.(ToolResultContent))
 		}
 	}
-	require.Len(t, toolResults, 0)
+
+	require.Empty(t, toolResults)
 }
 
-// Test basic text generation
+// Test basic text generation.
 func TestAgent_Generate_BasicText(t *testing.T) {
 	t.Parallel()
 
@@ -524,7 +538,7 @@ func TestAgent_Generate_BasicText(t *testing.T) {
 	require.Equal(t, int64(13), result.TotalUsage.TotalTokens)
 }
 
-// Test empty prompt validation
+// Test empty prompt validation.
 func TestAgent_Generate_EmptyPrompt(t *testing.T) {
 	t.Parallel()
 
@@ -602,8 +616,16 @@ func TestAgent_Generate_EmptyPrompt(t *testing.T) {
 			Prompt: "",
 			Messages: []Message{
 				{Role: MessageRoleUser, Content: []MessagePart{TextPart{Text: "hello"}}},
-				{Role: MessageRoleAssistant, Content: []MessagePart{ToolCallPart{ToolCallID: "call_1", ToolName: "test"}}},
-				{Role: MessageRoleTool, Content: []MessagePart{ToolResultPart{ToolCallID: "call_1", Output: ToolResultOutputContentText{Text: "result"}}}},
+				{
+					Role:    MessageRoleAssistant,
+					Content: []MessagePart{ToolCallPart{ToolCallID: "call_1", ToolName: "test"}},
+				},
+				{
+					Role: MessageRoleTool,
+					Content: []MessagePart{
+						ToolResultPart{ToolCallID: "call_1", Output: ToolResultOutputContentText{Text: "result"}},
+					},
+				},
 			},
 		})
 		require.NoError(t, err)
@@ -611,7 +633,7 @@ func TestAgent_Generate_EmptyPrompt(t *testing.T) {
 	})
 }
 
-// Test with system prompt
+// Test with system prompt.
 func TestAgent_Generate_WithSystemPrompt(t *testing.T) {
 	t.Parallel()
 
@@ -649,7 +671,7 @@ func TestAgent_Generate_WithSystemPrompt(t *testing.T) {
 	require.NotNil(t, result)
 }
 
-// Test options.activeTools filtering
+// Test options.activeTools filtering.
 func TestAgent_Generate_OptionsActiveTools(t *testing.T) {
 	t.Parallel()
 
@@ -764,7 +786,11 @@ func TestResponseContent_Getters(t *testing.T) {
 		FileContent{Data: []byte("file data"), MediaType: "text/plain"},
 		SourceContent{SourceType: SourceTypeURL, URL: "https://example.com", Title: "Example"},
 		ToolCallContent{ToolCallID: "call1", ToolName: "test_tool", Input: `{"arg": "value"}`},
-		ToolResultContent{ToolCallID: "call1", ToolName: "test_tool", Result: ToolResultOutputContentText{Text: "result"}},
+		ToolResultContent{
+			ToolCallID: "call1",
+			ToolName:   "test_tool",
+			Result:     ToolResultOutputContentText{Text: "result"},
+		},
 	}
 
 	// Test Text()
@@ -796,7 +822,7 @@ func TestResponseContent_Getters(t *testing.T) {
 	require.Len(t, toolCalls, 1)
 	require.Equal(t, "call1", toolCalls[0].ToolCallID)
 	require.Equal(t, "test_tool", toolCalls[0].ToolName)
-	require.Equal(t, `{"arg": "value"}`, toolCalls[0].Input)
+	require.JSONEq(t, `{"arg": "value"}`, toolCalls[0].Input)
 
 	// Test ToolResults()
 	toolResults := content.ToolResults()
@@ -814,8 +840,8 @@ func TestResponseContent_Getters_Empty(t *testing.T) {
 	// Test with empty content
 	content := ResponseContent{}
 
-	require.Equal(t, "", content.Text())
-	require.Equal(t, "", content.ReasoningText())
+	require.Empty(t, content.Text())
+	require.Empty(t, content.ReasoningText())
 	require.Empty(t, content.Reasoning())
 	require.Empty(t, content.Files())
 	require.Empty(t, content.Sources())
@@ -899,8 +925,8 @@ func TestFinalResponse(t *testing.T) {
 
 	t.Run("last step has text", func(t *testing.T) {
 		steps := []StepResult{
-			{Response: Response{Content: ResponseContent{TextContent{Text: "earlier"}}}},
-			{Response: Response{Content: ResponseContent{TextContent{Text: "final"}}}},
+			{Content: ResponseContent{TextContent{Text: "earlier"}}},
+			{Content: ResponseContent{TextContent{Text: "final"}}},
 		}
 		resp := finalResponse(steps)
 		require.Equal(t, "final", resp.Content.Text())
@@ -908,10 +934,10 @@ func TestFinalResponse(t *testing.T) {
 
 	t.Run("last step tool-only falls back to earlier text", func(t *testing.T) {
 		steps := []StepResult{
-			{Response: Response{Content: ResponseContent{TextContent{Text: "has text"}}}},
-			{Response: Response{Content: ResponseContent{
+			{Content: ResponseContent{TextContent{Text: "has text"}}},
+			{Content: ResponseContent{
 				ToolCallContent{ToolCallID: "c1", ToolName: "t", Input: "{}"},
-			}}},
+			}},
 		}
 		resp := finalResponse(steps)
 		require.Equal(t, "has text", resp.Content.Text())
@@ -919,12 +945,12 @@ func TestFinalResponse(t *testing.T) {
 
 	t.Run("all steps tool-only returns last", func(t *testing.T) {
 		steps := []StepResult{
-			{Response: Response{Content: ResponseContent{
+			{Content: ResponseContent{
 				ToolCallContent{ToolCallID: "c1", ToolName: "t1", Input: "{}"},
-			}}},
-			{Response: Response{Content: ResponseContent{
+			}},
+			{Content: ResponseContent{
 				ToolCallContent{ToolCallID: "c2", ToolName: "t2", Input: "{}"},
-			}}},
+			}},
 		}
 		resp := finalResponse(steps)
 		toolCalls := resp.Content.ToolCalls()
@@ -934,12 +960,12 @@ func TestFinalResponse(t *testing.T) {
 
 	t.Run("empty steps", func(t *testing.T) {
 		resp := finalResponse(nil)
-		require.Equal(t, "", resp.Content.Text())
+		require.Empty(t, resp.Content.Text())
 	})
 
 	t.Run("single step with text", func(t *testing.T) {
 		steps := []StepResult{
-			{Response: Response{Content: ResponseContent{TextContent{Text: "only"}}}},
+			{Content: ResponseContent{TextContent{Text: "only"}}},
 		}
 		resp := finalResponse(steps)
 		require.Equal(t, "only", resp.Content.Text())
@@ -947,8 +973,8 @@ func TestFinalResponse(t *testing.T) {
 
 	t.Run("skips whitespace-only steps", func(t *testing.T) {
 		steps := []StepResult{
-			{Response: Response{Content: ResponseContent{TextContent{Text: "real"}}}},
-			{Response: Response{Content: ResponseContent{TextContent{Text: "   "}}}},
+			{Content: ResponseContent{TextContent{Text: "real"}}},
+			{Content: ResponseContent{TextContent{Text: "   "}}},
 		}
 		resp := finalResponse(steps)
 		require.Equal(t, "real", resp.Content.Text())
@@ -996,6 +1022,7 @@ func TestAgent_Generate_ToolOnlyFinalStep_PreservesEarlierText(t *testing.T) {
 				}, nil
 			default:
 				t.Fatalf("unexpected call count: %d", callCount)
+
 				return nil, nil
 			}
 		},
@@ -1016,39 +1043,34 @@ func TestStopConditions(t *testing.T) {
 
 	// Create test steps
 	step1 := StepResult{
-		Response: Response{
-			Content: ResponseContent{
-				TextContent{Text: "Hello"},
-			},
-			FinishReason: FinishReasonToolCalls,
-			Usage:        Usage{TotalTokens: 10},
+		Content: ResponseContent{
+			TextContent{Text: "Hello"},
 		},
+		FinishReason: FinishReasonToolCalls,
+		Usage:        Usage{TotalTokens: 10},
 	}
 
 	step2 := StepResult{
-		Response: Response{
-			Content: ResponseContent{
-				TextContent{Text: "World"},
-				ToolCallContent{ToolCallID: "call1", ToolName: "search", Input: `{"query": "test"}`},
-			},
-			FinishReason: FinishReasonStop,
-			Usage:        Usage{TotalTokens: 15},
+		Content: ResponseContent{
+			TextContent{Text: "World"},
+			ToolCallContent{ToolCallID: "call1", ToolName: "search", Input: `{"query": "test"}`},
 		},
+		FinishReason: FinishReasonStop,
+		Usage:        Usage{TotalTokens: 15},
 	}
 
 	step3 := StepResult{
-		Response: Response{
-			Content: ResponseContent{
-				ReasoningContent{Text: "Let me think..."},
-				FileContent{Data: []byte("data"), MediaType: "text/plain"},
-			},
-			FinishReason: FinishReasonLength,
-			Usage:        Usage{TotalTokens: 20},
+		Content: ResponseContent{
+			ReasoningContent{Text: "Let me think..."},
+			FileContent{Data: []byte("data"), MediaType: "text/plain"},
 		},
+		FinishReason: FinishReasonLength,
+		Usage:        Usage{TotalTokens: 20},
 	}
 
 	t.Run("StepCountIs", func(t *testing.T) {
 		t.Parallel()
+
 		condition := StepCountIs(2)
 
 		// Should not stop with 1 step
@@ -1066,6 +1088,7 @@ func TestStopConditions(t *testing.T) {
 
 	t.Run("HasToolCall", func(t *testing.T) {
 		t.Parallel()
+
 		condition := HasToolCall("search")
 
 		// Should not stop when tool not called
@@ -1087,6 +1110,7 @@ func TestStopConditions(t *testing.T) {
 
 	t.Run("HasContent", func(t *testing.T) {
 		t.Parallel()
+
 		reasoningCondition := HasContent(ContentTypeReasoning)
 		fileCondition := HasContent(ContentTypeFile)
 
@@ -1103,6 +1127,7 @@ func TestStopConditions(t *testing.T) {
 
 	t.Run("FinishReasonIs", func(t *testing.T) {
 		t.Parallel()
+
 		stopCondition := FinishReasonIs(FinishReasonStop)
 		lengthCondition := FinishReasonIs(FinishReasonLength)
 
@@ -1137,6 +1162,7 @@ func TestStopConditions_Integration(t *testing.T) {
 
 	t.Run("StepCountIs integration", func(t *testing.T) {
 		t.Parallel()
+
 		model := &mockLanguageModel{
 			generateFunc: func(ctx context.Context, call Call) (*Response, error) {
 				return &Response{
@@ -1166,6 +1192,7 @@ func TestStopConditions_Integration(t *testing.T) {
 
 	t.Run("Multiple stop conditions", func(t *testing.T) {
 		t.Parallel()
+
 		model := &mockLanguageModel{
 			generateFunc: func(ctx context.Context, call Call) (*Response, error) {
 				return &Response{
@@ -1203,7 +1230,9 @@ func TestPrepareStep(t *testing.T) {
 
 	t.Run("System prompt modification", func(t *testing.T) {
 		t.Parallel()
+
 		var capturedSystemPrompt string
+
 		model := &mockLanguageModel{
 			generateFunc: func(ctx context.Context, call Call) (*Response, error) {
 				// Capture the system message to verify it was modified
@@ -1214,6 +1243,7 @@ func TestPrepareStep(t *testing.T) {
 						}
 					}
 				}
+
 				return &Response{
 					Content: ResponseContent{
 						TextContent{Text: "Response"},
@@ -1225,7 +1255,8 @@ func TestPrepareStep(t *testing.T) {
 		}
 
 		prepareStepFunc := func(ctx context.Context, options PrepareStepFunctionOptions) (context.Context, PrepareStepResult, error) {
-			newSystem := "Modified system prompt for step " + fmt.Sprintf("%d", options.StepNumber)
+			newSystem := "Modified system prompt for step " + strconv.Itoa(options.StepNumber)
+
 			return ctx, PrepareStepResult{
 				Model:    options.Model,
 				Messages: options.Messages,
@@ -1247,10 +1278,13 @@ func TestPrepareStep(t *testing.T) {
 
 	t.Run("Tool choice modification", func(t *testing.T) {
 		t.Parallel()
+
 		var capturedToolChoice *ToolChoice
+
 		model := &mockLanguageModel{
 			generateFunc: func(ctx context.Context, call Call) (*Response, error) {
 				capturedToolChoice = call.ToolChoice
+
 				return &Response{
 					Content: ResponseContent{
 						TextContent{Text: "Response"},
@@ -1263,6 +1297,7 @@ func TestPrepareStep(t *testing.T) {
 
 		prepareStepFunc := func(ctx context.Context, options PrepareStepFunctionOptions) (context.Context, PrepareStepResult, error) {
 			toolChoice := ToolChoiceNone
+
 			return ctx, PrepareStepResult{
 				Model:      options.Model,
 				Messages:   options.Messages,
@@ -1285,13 +1320,16 @@ func TestPrepareStep(t *testing.T) {
 
 	t.Run("Active tools modification", func(t *testing.T) {
 		t.Parallel()
+
 		var capturedToolNames []string
+
 		model := &mockLanguageModel{
 			generateFunc: func(ctx context.Context, call Call) (*Response, error) {
 				// Capture tool names to verify active tools were modified
 				for _, tool := range call.Tools {
 					capturedToolNames = append(capturedToolNames, tool.GetName())
 				}
+
 				return &Response{
 					Content: ResponseContent{
 						TextContent{Text: "Response"},
@@ -1308,6 +1346,7 @@ func TestPrepareStep(t *testing.T) {
 
 		prepareStepFunc := func(ctx context.Context, options PrepareStepFunctionOptions) (context.Context, PrepareStepResult, error) {
 			activeTools := []string{"tool2"} // Only tool2 should be active
+
 			return ctx, PrepareStepResult{
 				Model:       options.Model,
 				Messages:    options.Messages,
@@ -1330,10 +1369,13 @@ func TestPrepareStep(t *testing.T) {
 
 	t.Run("No tools when DisableAllTools is true", func(t *testing.T) {
 		t.Parallel()
+
 		var capturedToolCount int
+
 		model := &mockLanguageModel{
 			generateFunc: func(ctx context.Context, call Call) (*Response, error) {
 				capturedToolCount = len(call.Tools)
+
 				return &Response{
 					Content: ResponseContent{
 						TextContent{Text: "Response"},
@@ -1368,9 +1410,12 @@ func TestPrepareStep(t *testing.T) {
 
 	t.Run("All fields modified together", func(t *testing.T) {
 		t.Parallel()
-		var capturedSystemPrompt string
-		var capturedToolChoice *ToolChoice
-		var capturedToolNames []string
+
+		var (
+			capturedSystemPrompt string
+			capturedToolChoice   *ToolChoice
+			capturedToolNames    []string
+		)
 
 		model := &mockLanguageModel{
 			generateFunc: func(ctx context.Context, call Call) (*Response, error) {
@@ -1388,6 +1433,7 @@ func TestPrepareStep(t *testing.T) {
 				for _, tool := range call.Tools {
 					capturedToolNames = append(capturedToolNames, tool.GetName())
 				}
+
 				return &Response{
 					Content: ResponseContent{
 						TextContent{Text: "Response"},
@@ -1405,6 +1451,7 @@ func TestPrepareStep(t *testing.T) {
 			newSystem := "Step-specific system"
 			toolChoice := SpecificToolChoice("tool1")
 			activeTools := []string{"tool1"}
+
 			return ctx, PrepareStepResult{
 				Model:       options.Model,
 				Messages:    options.Messages,
@@ -1432,9 +1479,12 @@ func TestPrepareStep(t *testing.T) {
 
 	t.Run("Nil fields use parent values", func(t *testing.T) {
 		t.Parallel()
-		var capturedSystemPrompt string
-		var capturedToolChoice *ToolChoice
-		var capturedToolNames []string
+
+		var (
+			capturedSystemPrompt string
+			capturedToolChoice   *ToolChoice
+			capturedToolNames    []string
+		)
 
 		model := &mockLanguageModel{
 			generateFunc: func(ctx context.Context, call Call) (*Response, error) {
@@ -1452,6 +1502,7 @@ func TestPrepareStep(t *testing.T) {
 				for _, tool := range call.Tools {
 					capturedToolNames = append(capturedToolNames, tool.GetName())
 				}
+
 				return &Response{
 					Content: ResponseContent{
 						TextContent{Text: "Response"},
@@ -1493,13 +1544,16 @@ func TestPrepareStep(t *testing.T) {
 
 	t.Run("Empty ActiveTools means all tools", func(t *testing.T) {
 		t.Parallel()
+
 		var capturedToolNames []string
+
 		model := &mockLanguageModel{
 			generateFunc: func(ctx context.Context, call Call) (*Response, error) {
 				// Capture tool names to verify all tools are included
 				for _, tool := range call.Tools {
 					capturedToolNames = append(capturedToolNames, tool.GetName())
 				}
+
 				return &Response{
 					Content: ResponseContent{
 						TextContent{Text: "Response"},
@@ -1541,6 +1595,7 @@ func TestToolCallRepair(t *testing.T) {
 
 	t.Run("Valid tool call passes validation", func(t *testing.T) {
 		t.Parallel()
+
 		model := &mockLanguageModel{
 			generateFunc: func(ctx context.Context, call Call) (*Response, error) {
 				return &Response{
@@ -1588,6 +1643,7 @@ func TestToolCallRepair(t *testing.T) {
 
 	t.Run("Invalid tool call without repair function", func(t *testing.T) {
 		t.Parallel()
+
 		model := &mockLanguageModel{
 			generateFunc: func(ctx context.Context, call Call) (*Response, error) {
 				return &Response{
@@ -1633,6 +1689,7 @@ func TestToolCallRepair(t *testing.T) {
 
 	t.Run("Invalid tool call with successful repair", func(t *testing.T) {
 		t.Parallel()
+
 		model := &mockLanguageModel{
 			generateFunc: func(ctx context.Context, call Call) (*Response, error) {
 				return &Response{
@@ -1666,6 +1723,7 @@ func TestToolCallRepair(t *testing.T) {
 			// Simple repair: add the missing required field
 			repairedToolCall := options.OriginalToolCall
 			repairedToolCall.Input = `{"value": "repaired"}`
+
 			return &repairedToolCall, nil
 		}
 
@@ -1682,12 +1740,13 @@ func TestToolCallRepair(t *testing.T) {
 		// Check that tool call was repaired and is now valid
 		toolCalls := result.Steps[0].Content.ToolCalls()
 		require.Len(t, toolCalls, 1)
-		require.False(t, toolCalls[0].Invalid)                        // Should be valid after repair
-		require.Equal(t, `{"value": "repaired"}`, toolCalls[0].Input) // Should have repaired input
+		require.False(t, toolCalls[0].Invalid)                         // Should be valid after repair
+		require.JSONEq(t, `{"value": "repaired"}`, toolCalls[0].Input) // Should have repaired input
 	})
 
 	t.Run("Invalid tool call with failed repair", func(t *testing.T) {
 		t.Parallel()
+
 		model := &mockLanguageModel{
 			generateFunc: func(ctx context.Context, call Call) (*Response, error) {
 				return &Response{
@@ -1738,6 +1797,7 @@ func TestToolCallRepair(t *testing.T) {
 
 	t.Run("Nonexistent tool call", func(t *testing.T) {
 		t.Parallel()
+
 		model := &mockLanguageModel{
 			generateFunc: func(ctx context.Context, call Call) (*Response, error) {
 				return &Response{
@@ -1776,6 +1836,7 @@ func TestToolCallRepair(t *testing.T) {
 
 	t.Run("Invalid JSON in tool call", func(t *testing.T) {
 		t.Parallel()
+
 		model := &mockLanguageModel{
 			generateFunc: func(ctx context.Context, call Call) (*Response, error) {
 				return &Response{
@@ -1820,7 +1881,7 @@ func TestToolCallRepair(t *testing.T) {
 	})
 }
 
-// Test media and image tool responses
+// Test media and image tool responses.
 func TestAgent_MediaToolResponses(t *testing.T) {
 	t.Parallel()
 
@@ -1909,6 +1970,7 @@ func TestAgent_MediaToolResponses(t *testing.T) {
 						FinishReason: FinishReasonToolCalls,
 					}, nil
 				}
+
 				return &Response{
 					Content:      []Content{TextContent{Text: "Audio generated"}},
 					Usage:        Usage{TotalTokens: 20},
@@ -1944,6 +2006,7 @@ func TestAgent_MediaToolResponses(t *testing.T) {
 			executeFunc: func(ctx context.Context, call ToolCall) (ToolResponse, error) {
 				resp := NewImageResponse(imageData, "image/png")
 				resp.Content = "Screenshot captured successfully"
+
 				return resp, nil
 			},
 		}
@@ -1963,6 +2026,7 @@ func TestAgent_MediaToolResponses(t *testing.T) {
 						FinishReason: FinishReasonToolCalls,
 					}, nil
 				}
+
 				return &Response{
 					Content:      []Content{TextContent{Text: "Done"}},
 					Usage:        Usage{TotalTokens: 20},
@@ -2003,6 +2067,7 @@ func TestAgent_MediaToolResponses(t *testing.T) {
 			description: "Generates an image",
 			executeFunc: func(ctx context.Context, call ToolCall) (ToolResponse, error) {
 				resp := NewImageResponse(imageData, "image/png")
+
 				return WithResponseMetadata(resp, ImageMetadata{Width: 800, Height: 600}), nil
 			},
 		}
@@ -2022,6 +2087,7 @@ func TestAgent_MediaToolResponses(t *testing.T) {
 						FinishReason: FinishReasonToolCalls,
 					}, nil
 				}
+
 				return &Response{
 					Content:      []Content{TextContent{Text: "Done"}},
 					Usage:        Usage{TotalTokens: 20},
@@ -2046,6 +2112,7 @@ func TestAgent_MediaToolResponses(t *testing.T) {
 		require.NotEmpty(t, toolResults[0].ClientMetadata)
 
 		var metadata ImageMetadata
+
 		err = json.Unmarshal([]byte(toolResults[0].ClientMetadata), &metadata)
 		require.NoError(t, err)
 		require.Equal(t, 800, metadata.Width)
@@ -2133,7 +2200,7 @@ func TestToResponseMessages_ProviderExecutedRouting(t *testing.T) {
 	tr2, ok := AsMessagePart[ToolResultPart](toolMsg.Content[0])
 	require.True(t, ok)
 	require.Equal(t, "toolu_02", tr2.ToolCallID)
-	require.Equal(t, `{"precision":"high"}`, tr2.ClientMetadata)
+	require.JSONEq(t, `{"precision":"high"}`, tr2.ClientMetadata)
 	require.False(t, tr2.ProviderExecuted)
 }
 
@@ -2152,6 +2219,7 @@ func TestAgent_Generate_ExecutableProviderTool(t *testing.T) {
 		},
 		func(ctx context.Context, call ToolCall) (ToolResponse, error) {
 			runCalled = true
+
 			return NewTextResponse("screenshot taken"), nil
 		},
 	)
@@ -2184,11 +2252,13 @@ func TestAgent_Generate_ExecutableProviderTool(t *testing.T) {
 
 	// Verify tool result is in the response.
 	var toolResults []ToolResultContent
+
 	for _, c := range result.Response.Content {
 		if tr, ok := AsContentType[ToolResultContent](c); ok {
 			toolResults = append(toolResults, tr)
 		}
 	}
+
 	require.Len(t, toolResults, 1)
 	require.Equal(t, "call-1", toolResults[0].ToolCallID)
 	require.Equal(t, "computer", toolResults[0].ToolName)
@@ -2252,6 +2322,7 @@ func TestAgent_Generate_ExecutableProviderTool_ActiveTools_Rejected(t *testing.T
 		},
 		func(ctx context.Context, call ToolCall) (ToolResponse, error) {
 			runCalled = true
+
 			return NewTextResponse("ok"), nil
 		},
 	)
@@ -2293,16 +2364,19 @@ func TestAgent_Generate_ExecutableProviderTool_ActiveTools_Rejected(t *testing.T
 
 	// The tool call should have been marked invalid.
 	var foundInvalidToolResult bool
+
 	for _, step := range result.Steps {
 		for _, content := range step.Content {
 			if tr, ok := AsContentType[ToolResultContent](content); ok {
 				if errResult, ok := tr.Result.(ToolResultOutputContentError); ok {
 					require.Contains(t, errResult.Error.Error(), "tool not found")
+
 					foundInvalidToolResult = true
 				}
 			}
 		}
 	}
+
 	require.True(t, foundInvalidToolResult, "expected an error result for the excluded tool call")
 }
 
@@ -2320,6 +2394,7 @@ func TestAgent_Stream_ExecutableProviderTool(t *testing.T) {
 		},
 		func(ctx context.Context, call ToolCall) (ToolResponse, error) {
 			runCalled = true
+
 			return NewTextResponse("screenshot taken"), nil
 		},
 	)
@@ -2342,6 +2417,7 @@ func TestAgent_Stream_ExecutableProviderTool(t *testing.T) {
 					}, nil
 				}
 			}
+
 			return func(yield func(StreamPart) bool) {
 				if !yield(StreamPart{
 					Type:          StreamPartTypeToolCall,
@@ -2351,6 +2427,7 @@ func TestAgent_Stream_ExecutableProviderTool(t *testing.T) {
 				}) {
 					return
 				}
+
 				yield(StreamPart{
 					Type:         StreamPartTypeFinish,
 					FinishReason: FinishReasonToolCalls,
@@ -2372,11 +2449,13 @@ func TestAgent_Stream_ExecutableProviderTool(t *testing.T) {
 
 	// Verify tool result is in the step content.
 	var toolResults []ToolResultContent
+
 	for _, c := range result.Steps[0].Content {
 		if tr, ok := AsContentType[ToolResultContent](c); ok {
 			toolResults = append(toolResults, tr)
 		}
 	}
+
 	require.Len(t, toolResults, 1)
 	require.Equal(t, "call-1", toolResults[0].ToolCallID)
 }
@@ -2534,6 +2613,7 @@ func TestAgent_Generate_ExecutableProviderTool_ImageBase64(t *testing.T) {
 					FinishReason: FinishReasonToolCalls,
 				}, nil
 			}
+
 			return &Response{
 				Content:      []Content{TextContent{Text: "done"}},
 				Usage:        Usage{TotalTokens: 5},
@@ -2574,7 +2654,7 @@ func TestAgent_Generate_ExecutableProviderTool_Error(t *testing.T) {
 			Args: map[string]any{"display_width_px": 1920},
 		},
 		func(ctx context.Context, call ToolCall) (ToolResponse, error) {
-			return ToolResponse{}, fmt.Errorf("vnc connection lost")
+			return ToolResponse{}, errors.New("vnc connection lost")
 		},
 	)
 
@@ -2589,6 +2669,7 @@ func TestAgent_Generate_ExecutableProviderTool_Error(t *testing.T) {
 					FinishReason: FinishReasonStop,
 				}, nil
 			}
+
 			return &Response{
 				Content: []Content{
 					ToolCallContent{
@@ -2627,13 +2708,16 @@ func TestAgent_Generate_CancelDuringToolEndsRun(t *testing.T) {
 	t.Parallel()
 
 	type input struct{}
+
 	ctx, cancel := context.WithCancel(context.Background())
 
 	toolRuns := 0
 	tool := NewAgentTool("boom", "cancels the run",
 		func(ctx context.Context, in input, call ToolCall) (ToolResponse, error) {
 			toolRuns++
+
 			cancel()
+
 			return ToolResponse{}, errors.New("could not finish")
 		})
 
@@ -2641,6 +2725,7 @@ func TestAgent_Generate_CancelDuringToolEndsRun(t *testing.T) {
 	model := &mockLanguageModel{
 		generateFunc: func(ctx context.Context, call Call) (*Response, error) {
 			callCount++
+
 			return &Response{
 				Content: []Content{
 					ToolCallContent{ToolCallID: "call-1", ToolName: "boom", Input: `{}`},
@@ -2672,6 +2757,7 @@ func TestAgent_Generate_StopTurn(t *testing.T) {
 		func(ctx context.Context, input TestInput, _ ToolCall) (ToolResponse, error) {
 			resp := NewTextErrorResponse("permission denied: this tool call was blocked")
 			resp.StopTurn = true
+
 			return resp, nil
 		},
 	)
@@ -2680,6 +2766,7 @@ func TestAgent_Generate_StopTurn(t *testing.T) {
 	model := &mockLanguageModel{
 		generateFunc: func(ctx context.Context, call Call) (*Response, error) {
 			callCount++
+
 			return &Response{
 				Content: []Content{
 					ToolCallContent{
@@ -2767,6 +2854,7 @@ func TestAgent_Generate_StopTurn_NotSet(t *testing.T) {
 				}, nil
 			default:
 				t.Fatalf("Unexpected call count: %d", callCount)
+
 				return nil, nil
 			}
 		},
@@ -2831,11 +2919,13 @@ func TestAgent_Generate_ToolPanicBecomesFailedResult(t *testing.T) {
 	require.NotNil(t, result)
 
 	var toolResults []ToolResultContent
+
 	for _, content := range result.Response.Content {
 		if toolResult, ok := AsContentType[ToolResultContent](content); ok {
 			toolResults = append(toolResults, toolResult)
 		}
 	}
+
 	require.Len(t, toolResults, 1)
 	require.Equal(t, "call-panic", toolResults[0].ToolCallID)
 
@@ -2885,11 +2975,13 @@ func TestAgent_Generate_ParallelToolPanicBecomesFailedResult(t *testing.T) {
 	require.NotNil(t, result)
 
 	var toolResults []ToolResultContent
+
 	for _, content := range result.Response.Content {
 		if toolResult, ok := AsContentType[ToolResultContent](content); ok {
 			toolResults = append(toolResults, toolResult)
 		}
 	}
+
 	require.Len(t, toolResults, 1)
 
 	errResult, ok := toolResults[0].Result.(ToolResultOutputContentError)
@@ -2910,6 +3002,7 @@ func TestAgent_SkipsToolDispatchOnAbnormalFinish_NonStreaming(t *testing.T) {
 			t.Parallel()
 
 			var toolExecuted bool
+
 			model := &mockLanguageModel{
 				generateFunc: func(ctx context.Context, call Call) (*Response, error) {
 					return &Response{
@@ -2942,6 +3035,7 @@ func TestAgent_StopWithToolCallsStillDispatches(t *testing.T) {
 	t.Parallel()
 
 	var toolExecuted bool
+
 	model := &mockLanguageModel{
 		generateFunc: func(ctx context.Context, call Call) (*Response, error) {
 			for _, m := range call.Prompt {
@@ -2953,6 +3047,7 @@ func TestAgent_StopWithToolCallsStillDispatches(t *testing.T) {
 					}, nil
 				}
 			}
+
 			return &Response{
 				Content: []Content{
 					ToolCallContent{ToolCallID: "call-x", ToolName: "echo", Input: `{"message":"hi"}`},
@@ -2972,12 +3067,15 @@ func TestAgent_StopWithToolCallsStillDispatches(t *testing.T) {
 	// The loop stops after one step because the finish reason is stop, not
 	// tool_calls — but the tool result is recorded in the step content.
 	require.Len(t, result.Steps, 1)
+
 	var results []ToolResultContent
+
 	for _, c := range result.Steps[0].Content {
 		if tr, ok := AsContentType[ToolResultContent](c); ok {
 			results = append(results, tr)
 		}
 	}
+
 	require.Len(t, results, 1)
 	require.Equal(t, "call-x", results[0].ToolCallID)
 }
@@ -2993,6 +3091,7 @@ func TestAgent_NoRepairOnAbnormalFinish_NonStreaming(t *testing.T) {
 			t.Parallel()
 
 			var repaired bool
+
 			model := &mockLanguageModel{
 				generateFunc: func(ctx context.Context, call Call) (*Response, error) {
 					return &Response{
@@ -3012,6 +3111,7 @@ func TestAgent_NoRepairOnAbnormalFinish_NonStreaming(t *testing.T) {
 					repaired = true
 					repairedCall := options.OriginalToolCall
 					repairedCall.Input = `{"message":"fixed"}`
+
 					return &repairedCall, nil
 				}),
 			)

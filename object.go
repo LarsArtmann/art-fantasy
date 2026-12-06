@@ -2,7 +2,8 @@ package fantasy
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"iter"
 	"reflect"
@@ -122,8 +123,10 @@ func NewStreamObjectResult[T any](ctx context.Context, stream ObjectStreamRespon
 // Only emits when the object actually changes (deduplication).
 func (s *StreamObjectResult[T]) PartialObjectStream() iter.Seq[T] {
 	return func(yield func(T) bool) {
-		var lastObject T
-		var hasEmitted bool
+		var (
+			lastObject T
+			hasEmitted bool
+		)
 
 		for part := range s.stream {
 			if part.Type == ObjectStreamPartTypeObject && part.Object != nil {
@@ -136,6 +139,7 @@ func (s *StreamObjectResult[T]) PartialObjectStream() iter.Seq[T] {
 					if !yield(current) {
 						return
 					}
+
 					lastObject = current
 					hasEmitted = true
 				}
@@ -166,13 +170,16 @@ func (s *StreamObjectResult[T]) FullStream() iter.Seq[ObjectStreamPart] {
 // Object waits for the stream to complete and returns the final object.
 // Returns an error if streaming fails or no valid object was generated.
 func (s *StreamObjectResult[T]) Object() (*ObjectResult[T], error) {
-	var finalObject T
-	var usage Usage
-	var finishReason FinishReason
-	var warnings []CallWarning
-	var providerMetadata ProviderMetadata
-	var rawText string
-	var lastError error
+	var (
+		finalObject      T
+		usage            Usage
+		finishReason     FinishReason
+		warnings         []CallWarning
+		providerMetadata ProviderMetadata
+		rawText          string
+		lastError        error
+	)
+
 	hasObject := false
 
 	for part := range s.stream {
@@ -181,6 +188,7 @@ func (s *StreamObjectResult[T]) Object() (*ObjectResult[T], error) {
 			if part.Object != nil {
 				if err := unmarshalObject(part.Object, &finalObject); err == nil {
 					hasObject = true
+
 					if jsonBytes, err := json.Marshal(part.Object); err == nil {
 						rawText = string(jsonBytes)
 					}
@@ -192,10 +200,12 @@ func (s *StreamObjectResult[T]) Object() (*ObjectResult[T], error) {
 
 		case ObjectStreamPartTypeFinish:
 			usage = part.Usage
+
 			finishReason = part.FinishReason
 			if len(part.Warnings) > 0 {
 				warnings = part.Warnings
 			}
+
 			if len(part.ProviderMetadata) > 0 {
 				providerMetadata = part.ProviderMetadata
 			}
@@ -209,7 +219,7 @@ func (s *StreamObjectResult[T]) Object() (*ObjectResult[T], error) {
 	if !hasObject {
 		return nil, &NoObjectGeneratedError{
 			RawText:      rawText,
-			ParseError:   fmt.Errorf("no valid object generated in stream"),
+			ParseError:   errors.New("no valid object generated in stream"),
 			Usage:        usage,
 			FinishReason: finishReason,
 		}

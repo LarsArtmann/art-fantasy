@@ -25,9 +25,11 @@ var anthropicDocumentTitleWhitespace = regexp.MustCompile(`\s+`)
 // model always has a stable handle for the attachment.
 func sanitizeAnthropicDocumentTitle(filename string) string {
 	replaced := anthropicDocumentTitleDisallowed.ReplaceAllString(filename, " ")
+
 	collapsed := strings.TrimSpace(anthropicDocumentTitleWhitespace.ReplaceAllString(replaced, " "))
 	if collapsed == "" {
 		return "Document"
 	}
+
 	return collapsed
 }

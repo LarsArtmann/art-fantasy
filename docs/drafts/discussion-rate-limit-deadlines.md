@@ -4,10 +4,10 @@ Subscription quotas answer 429 with a plain "rate limit exceeded" and no retry m
 
 As a fantasy user hitting a quota 429, I want the error to name the moment the quota renews, and I want the retry loop to either wait for that moment (when it fits the budget) or stop immediately instead of retrying into a locked door.
 
-|                        | today              | desired                                               |
-| ---------------------- | ------------------ | ----------------------------------------------------- |
-| 429 with `retry-after` | capped at 60s      | wait until the deadline, within a configurable budget |
-| quota 429, no deadline | 3 futile retries   | fail fast, not retryable                              |
+|                        | today               | desired                                               |
+| ---------------------- | ------------------- | ----------------------------------------------------- |
+| 429 with `retry-after` | capped at 60s       | wait until the deadline, within a configurable budget |
+| quota 429, no deadline | 3 futile retries    | fail fast, not retryable                              |
 | final error message    | "too many requests" | `...; retry at 2026-10-25T14:36Z (in 23h59m)`         |
 
 Synthetic is the concrete case that motivated this: its quota 429 names no retry moment anywhere in the response, but `GET /v2/quotas` (documented not to count against the subscription) returns the renewal time.

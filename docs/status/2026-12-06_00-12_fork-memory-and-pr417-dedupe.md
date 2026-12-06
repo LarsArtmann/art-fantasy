@@ -34,7 +34,7 @@
 
 1. **That `jj edit` moves the working copy under my feet.** Twice now something assumed a revision that was no longer checked out: the first phase ran `go test` against a `jj`-driven switch, this phase wrote the fork's `AGENTS.md` into **#417's commit** because @ had been left on `qurlxnlp` by a test run an hour earlier.
 2. **That a lint config only measures what it enables.** I re-measured dupl using `.golangci.yml` from the #417 tip — a branch that does not enable `dupl` — and read "0 issues" as success. The real count is 19, and I only noticed because the number disagreed with an earlier run.
-3. **That a refused bookmark move does not stop the push.** `jj bookmark set` declined to move `local-memory` backwards, I pushed anyway, and the fork briefly received the *old* bookmark commit (docs sitting on #434) instead of the new memory commit.
+3. **That a refused bookmark move does not stop the push.** `jj bookmark set` declined to move `local-memory` backwards, I pushed anyway, and the fork briefly received the _old_ bookmark commit (docs sitting on #434) instead of the new memory commit.
 4. **A false statement in the previous report's addendum.** I wrote that the checkout's `main` was `628095a` with three unpushed commits. In reality HEAD was branch `enable-dupl-linter` at `628095a` and `main` was `28d60cb`. Corrected inline in that file (see below).
 5. **That `git stash` is not a place to leave things in a "clean" repo.** The checkout is clean now only because the pre-reconcile state sits in `stash@{0}`; the memory branch commit makes it redundant, and it is still there.
 
@@ -43,7 +43,7 @@
 1. **Pair every file write with a revision assertion in the same shell command** (`jj log -r @` then the write), and never rely on @ from an earlier tool call.
 2. **Derive the measuring config from the branch that enables the linter**, and assert the linter ran (grep the output for `dupl:`), instead of trusting a zero.
 3. **Read `jj bookmark list <name>` immediately before `jj git push -b <name>`** — one command would have caught the sideways refusal and the stale target.
-4. **Check branch *and* sha** when reporting a checkout's state (`git branch --show-current` + `git rev-parse HEAD`), not just `git log -1`.
+4. **Check branch _and_ sha** when reporting a checkout's state (`git branch --show-current` + `git rev-parse HEAD`), not just `git log -1`.
 5. **Move memory content in one direction only.** I copied files checkout → jj by hand, then copied again, and each copy was a chance to drift; a single source (the memory branch) plus a checkout that tracks it avoids the whole class.
 
 ### What could I still improve?
@@ -57,35 +57,35 @@
 
 ## (a) FULLY DONE
 
-| # | Work | Evidence |
-| --- | --- | --- |
-| 1 | Diagnosed why PR #417's `/changes` page looked duplicated: one ten-line conversion pasted at five sites (`object.GenerateWithTool`, `object.GenerateWithText`, google, openai chat, openai Responses) plus three per-package test files that mirror each other by design | `gh api pulls/417/files` before/after; diff read |
-| 2 | Extracted `object.ParseFailure(err, usage, finishReason) *fantasy.NoObjectGeneratedError` — single implementation, `nil` for non-parse failures so each caller keeps its own fallback | `object/object.go:263`; five call sites now 5–6 lines each |
-| 3 | Added `TestParseFailureLeavesOtherErrorsAlone` for the nil path | `object/generate_parse_error_test.go` |
-| 4 | Rewrote #417's body: describes the helper instead of listing four identical conversions, explains why the three test files look alike, adds the `dupl` result | `gh pr edit 417` |
-| 5 | Re-pushed #417 as `b563ecfb`; PR `MERGEABLE`, 7 files, no `AGENTS.md` | `gh pr view 417`, `pulls/417/files` |
-| 6 | Re-ran the full local gate at the #417 tip: build, vet, `go test ./...` (kronk-only env panic), `golangci-lint run` 0 issues | command output |
-| 7 | Reset fork `main` to `main@upstream` `d68ea452` | `jj bookmark set main`, `jj git push`; `branches` API |
-| 8 | Deleted the closed-PR branch `feat/glm-4.6v-support` (PR #96 closed) | `gh api -X DELETE …/git/refs/heads/feat/glm-4.6v-support`; branch list |
-| 9 | Built the fork's `local-memory` branch as **one** `docs:` commit on top of `d68ea452` (13 files: `AGENTS.md` + 7 drafts + 5 status reports, union of the old branch and this checkout) and pushed `f9e5f587` | `gh api compare/d68ea452...f9e5f587` → 13 files |
-| 10 | Rewrote the fork `AGENTS.md` section: current base/date, six PR heads, merge order (#421→#420→#422, #433→#434), the `action_required` CI gate and that approval does not survive a force-push, "a rebase invalidates every number in a body", the six 2026-12-05 conflict resolutions, fork hygiene | `AGENTS.md` on the memory branch |
-| 11 | Reconciled the checkout: local branch `local-memory` tracking `fork/local-memory`, working tree clean, memory files present; `main` and `enable-dupl-linter` untouched | `git branch --show-current`, `git status` |
-| 12 | Removed the accidental `AGENTS.md` change from #417's commit (`jj restore`) and verified the PR file list is clean again | `jj diff`, `pulls/417/files` |
-| 13 | Measured the real dupl effect: **19 → 19** at threshold 75 (the five blocks were under the threshold), so the gain is readability, not lint score — and said so instead of implying a lint win | `golangci-lint run -c` with #420's config |
-| 14 | Corrected the false `main` sha claim in the previous report's addendum (inline, non-destructive) | this report's predecessor |
+| #  | Work                                                                                                                                                                                                                                                                                                | Evidence                                                               |
+| -- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| 1  | Diagnosed why PR #417's `/changes` page looked duplicated: one ten-line conversion pasted at five sites (`object.GenerateWithTool`, `object.GenerateWithText`, google, openai chat, openai Responses) plus three per-package test files that mirror each other by design                            | `gh api pulls/417/files` before/after; diff read                       |
+| 2  | Extracted `object.ParseFailure(err, usage, finishReason) *fantasy.NoObjectGeneratedError` — single implementation, `nil` for non-parse failures so each caller keeps its own fallback                                                                                                               | `object/object.go:263`; five call sites now 5–6 lines each             |
+| 3  | Added `TestParseFailureLeavesOtherErrorsAlone` for the nil path                                                                                                                                                                                                                                     | `object/generate_parse_error_test.go`                                  |
+| 4  | Rewrote #417's body: describes the helper instead of listing four identical conversions, explains why the three test files look alike, adds the `dupl` result                                                                                                                                       | `gh pr edit 417`                                                       |
+| 5  | Re-pushed #417 as `b563ecfb`; PR `MERGEABLE`, 7 files, no `AGENTS.md`                                                                                                                                                                                                                               | `gh pr view 417`, `pulls/417/files`                                    |
+| 6  | Re-ran the full local gate at the #417 tip: build, vet, `go test ./...` (kronk-only env panic), `golangci-lint run` 0 issues                                                                                                                                                                        | command output                                                         |
+| 7  | Reset fork `main` to `main@upstream` `d68ea452`                                                                                                                                                                                                                                                     | `jj bookmark set main`, `jj git push`; `branches` API                  |
+| 8  | Deleted the closed-PR branch `feat/glm-4.6v-support` (PR #96 closed)                                                                                                                                                                                                                                | `gh api -X DELETE …/git/refs/heads/feat/glm-4.6v-support`; branch list |
+| 9  | Built the fork's `local-memory` branch as **one** `docs:` commit on top of `d68ea452` (13 files: `AGENTS.md` + 7 drafts + 5 status reports, union of the old branch and this checkout) and pushed `f9e5f587`                                                                                        | `gh api compare/d68ea452...f9e5f587` → 13 files                        |
+| 10 | Rewrote the fork `AGENTS.md` section: current base/date, six PR heads, merge order (#421→#420→#422, #433→#434), the `action_required` CI gate and that approval does not survive a force-push, "a rebase invalidates every number in a body", the six 2026-12-05 conflict resolutions, fork hygiene | `AGENTS.md` on the memory branch                                       |
+| 11 | Reconciled the checkout: local branch `local-memory` tracking `fork/local-memory`, working tree clean, memory files present; `main` and `enable-dupl-linter` untouched                                                                                                                              | `git branch --show-current`, `git status`                              |
+| 12 | Removed the accidental `AGENTS.md` change from #417's commit (`jj restore`) and verified the PR file list is clean again                                                                                                                                                                            | `jj diff`, `pulls/417/files`                                           |
+| 13 | Measured the real dupl effect: **19 → 19** at threshold 75 (the five blocks were under the threshold), so the gain is readability, not lint score — and said so instead of implying a lint win                                                                                                      | `golangci-lint run -c` with #420's config                              |
+| 14 | Corrected the false `main` sha claim in the previous report's addendum (inline, non-destructive)                                                                                                                                                                                                    | this report's predecessor                                              |
 
 ---
 
 ## (b) PARTIALLY DONE
 
-| # | Item | State |
-| --- | --- | --- |
-| 1 | Memory durability | `local-memory` branch is current, but the checkout's `stash@{0}` still holds a duplicate of the same content; not dropped |
-| 2 | Fork tidiness | Branch names `push-xlrnwtqnkpyk` / `push-nsoqquqxynyp` are jj-generated noise; renaming (or retitling) not done |
-| 3 | Checkout history | `main` (`28d60cb`) and `enable-dupl-linter` (`628095a`) point at pre-rebase history; deliberately untouched, so the clone now has three local branch pointers with three different stories |
-| 4 | CI reality | Still `action_required`; not restated inside #420/#422 bodies (they still quote October run ids) |
-| 5 | Mutation evidence | #417's body says the chat-completions test fails before the fix; true when written, not re-demonstrated at `b563ecfb` |
-| 6 | Verification breadth | #417 got build/vet/test/lint; #433/#434 got the same earlier, but nothing checked the two stacks *together* |
+| # | Item                 | State                                                                                                                                                                                      |
+| - | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1 | Memory durability    | `local-memory` branch is current, but the checkout's `stash@{0}` still holds a duplicate of the same content; not dropped                                                                  |
+| 2 | Fork tidiness        | Branch names `push-xlrnwtqnkpyk` / `push-nsoqquqxynyp` are jj-generated noise; renaming (or retitling) not done                                                                            |
+| 3 | Checkout history     | `main` (`28d60cb`) and `enable-dupl-linter` (`628095a`) point at pre-rebase history; deliberately untouched, so the clone now has three local branch pointers with three different stories |
+| 4 | CI reality           | Still `action_required`; not restated inside #420/#422 bodies (they still quote October run ids)                                                                                           |
+| 5 | Mutation evidence    | #417's body says the chat-completions test fails before the fix; true when written, not re-demonstrated at `b563ecfb`                                                                      |
+| 6 | Verification breadth | #417 got build/vet/test/lint; #433/#434 got the same earlier, but nothing checked the two stacks _together_                                                                                |
 
 ---
 
@@ -108,11 +108,11 @@
 
 Three self-inflicted faults this phase; all caught, none left as damage:
 
-| # | Fault | Blast radius | Fix |
-| --- | --- | --- | --- |
-| 1 | Wrote the fork's `AGENTS.md` into **#417's commit** (a `cp` while @ had been left on `qurlxnlp` by an earlier test run), then pushed it | For ~3 minutes the PR's head carried an unrelated file; the push cost an extra sha churn (`71017719` → `b563ecfb`) | `jj restore AGENTS.md`, re-verified the 7-file list, re-pushed |
-| 2 | Pushed `local-memory` after `jj bookmark set` had *refused* to move it; the push therefore sent the stale bookmark commit `46fbe4e6` (the old docs commit that sits on #434) | The fork's memory branch briefly pointed at a commit containing #433/#434's changes | `jj bookmark set --allow-backwards` + re-push → `f9e5f587` (verified: 13 files, all `AGENTS.md`/`docs/`) |
-| 3 | Read a dupl measurement of "0 issues" from a config that did not enable `dupl` | Would have shipped a false "dupl clean" claim for #417 | Re-ran with #420's config → 19 clones; report states that |
+| # | Fault                                                                                                                                                                        | Blast radius                                                                                                       | Fix                                                                                                      |
+| - | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| 1 | Wrote the fork's `AGENTS.md` into **#417's commit** (a `cp` while @ had been left on `qurlxnlp` by an earlier test run), then pushed it                                      | For ~3 minutes the PR's head carried an unrelated file; the push cost an extra sha churn (`71017719` → `b563ecfb`) | `jj restore AGENTS.md`, re-verified the 7-file list, re-pushed                                           |
+| 2 | Pushed `local-memory` after `jj bookmark set` had _refused_ to move it; the push therefore sent the stale bookmark commit `46fbe4e6` (the old docs commit that sits on #434) | The fork's memory branch briefly pointed at a commit containing #433/#434's changes                                | `jj bookmark set --allow-backwards` + re-push → `f9e5f587` (verified: 13 files, all `AGENTS.md`/`docs/`) |
+| 3 | Read a dupl measurement of "0 issues" from a config that did not enable `dupl`                                                                                               | Would have shipped a false "dupl clean" claim for #417                                                             | Re-ran with #420's config → 19 clones; report states that                                                |
 
 Root cause shared by 1, 2 and this session's earlier invalid `go test` run: **I let the working copy drift between commands and then assumed where it was.**
 
@@ -194,4 +194,4 @@ Carry-overs are marked; everything else is new this phase.
 
 ---
 
-*Point-in-time snapshot. Corrections to older reports are made by annotation, not rewriting.*
+_Point-in-time snapshot. Corrections to older reports are made by annotation, not rewriting._

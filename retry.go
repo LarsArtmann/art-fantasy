@@ -23,6 +23,7 @@ func getRetryDelayInMs(err error, exponentialBackoffDelay time.Duration) time.Du
 	}
 
 	headers := providerErr.ResponseHeaders
+
 	var ms time.Duration
 
 	// retry-ms is more precise than retry-after and used by e.g. OpenAI
@@ -68,13 +69,16 @@ func RetryWithExponentialBackoffRespectingRetryHeaders[T any](options RetryOptio
 		if err == nil || options.OnAuthRefresh == nil {
 			return result, err
 		}
+
 		authErr, ok := errors.AsType[*ProviderError](err)
 		if !ok || !isAuthError(authErr) {
 			return result, err
 		}
+
 		if refreshErr := options.OnAuthRefresh(ctx, authErr); refreshErr != nil {
 			return result, err // refresh failed: surface the original auth error
 		}
+
 		return retryWithExponentialBackoff(ctx, fn, options, nil)
 	}
 }
@@ -119,8 +123,14 @@ func DefaultRetryOptions() RetryOptions {
 }
 
 // retryWithExponentialBackoff implements the retry logic with exponential backoff.
-func retryWithExponentialBackoff[T any](ctx context.Context, fn RetryFn[T], options RetryOptions, allErrors []error) (T, error) {
+func retryWithExponentialBackoff[T any](
+	ctx context.Context,
+	fn RetryFn[T],
+	options RetryOptions,
+	allErrors []error,
+) (T, error) {
 	var zero T
+
 	result, err := fn()
 	if err == nil {
 		return result, nil
@@ -142,6 +152,7 @@ func retryWithExponentialBackoff[T any](ctx context.Context, fn RetryFn[T], opti
 	}
 
 	var providerErr *ProviderError
+
 	if isRetryableError(err) && tryNumber <= options.MaxRetries {
 		delay := getRetryDelayInMs(err, options.InitialDelayIn)
 		if options.OnRetry != nil {
@@ -192,12 +203,15 @@ func isRetryableError(err error) bool {
 	if retryableErr, ok := errors.AsType[RetryableError](err); ok {
 		return retryableErr.IsRetryable()
 	}
+
 	if isAbortError(err) {
 		return false
 	}
+
 	if _, ok := errors.AsType[net.Error](err); ok {
 		return true
 	}
+
 	return IsTransportError(err)
 }
 

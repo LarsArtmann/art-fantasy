@@ -26,6 +26,7 @@ func New(opts ...Option) (fantasy.Provider, error) {
 	for _, opt := range opts {
 		opt(&o)
 	}
+
 	return anthropic.New(
 		append(
 			o.anthropicOptions,

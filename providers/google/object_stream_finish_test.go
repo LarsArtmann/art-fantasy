@@ -1,7 +1,7 @@
 package google
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -43,11 +43,13 @@ func newJSONModeServer(t *testing.T, finishReason string) *httptest.Server {
 		if finishReason == "" {
 			return
 		}
+
 		last, err := json.Marshal(chunk(map[string]any{
 			"content":      map[string]any{"role": "model", "parts": []map[string]any{}},
 			"finishReason": finishReason,
 		}))
 		require.NoError(t, err)
+
 		_, _ = w.Write([]byte("data: " + string(last) + "\r\n\r\n"))
 	}))
 }
@@ -59,6 +61,7 @@ func objectStreamModel(t *testing.T, baseURL string) fantasy.LanguageModel {
 	require.NoError(t, err)
 	model, err := p.LanguageModel(t.Context(), "gemini-2.5-flash")
 	require.NoError(t, err)
+
 	return model
 }
 
@@ -93,8 +96,11 @@ func TestStreamObjectWithoutFinishReasonIsIncomplete(t *testing.T) {
 	stream, err := objectStreamModel(t, server.URL).StreamObject(t.Context(), objectStreamCall())
 	require.NoError(t, err)
 
-	var finishes []fantasy.ObjectStreamPart
-	var errorParts []fantasy.ObjectStreamPart
+	var (
+		finishes   []fantasy.ObjectStreamPart
+		errorParts []fantasy.ObjectStreamPart
+	)
+
 	for part := range stream {
 		switch part.Type {
 		case fantasy.ObjectStreamPartTypeFinish:
@@ -123,6 +129,7 @@ func TestStreamObjectWithFinishReasonFinishes(t *testing.T) {
 	require.NoError(t, err)
 
 	var finishes []fantasy.ObjectStreamPart
+
 	for part := range stream {
 		switch part.Type {
 		case fantasy.ObjectStreamPartTypeFinish:

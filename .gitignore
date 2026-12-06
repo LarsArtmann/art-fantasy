@@ -40,3 +40,40 @@ Thumbs.db
 
 manpages/
 *.patch
+
+# >>> buildflow-managed (.gitignore) >>>
+# Auto-managed by buildflow. Edit outside these markers; this block is regenerated on `buildflow --fix`.
+
+## Secrets and environment
+.env.*.local
+*.pem
+*.key
+
+## Databases
+*.db
+*.db-shm
+*.db-wal
+
+## Editors and ides
+*~
+
+## Logs and temporaries
+*.tmp
+*.temp
+
+## Buildflow artifacts
+audit-log.*
+workflow-audit-log.*
+.buildflow-workflow-baseline.json
+
+## Reports and coverage
+/coverage
+reports/
+
+## Go
+go.work
+go.work.sum
+/fantasy
+# <<< buildflow-managed (.gitignore) <<<
+# Sensitive files
+.env.*

@@ -1,7 +1,7 @@
 package azure
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -16,18 +16,22 @@ func TestUserAgent(t *testing.T) {
 
 	newUAServer := func() (*httptest.Server, *[]map[string]string) {
 		var captured []map[string]string
+
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			h := make(map[string]string)
+
 			for k, v := range r.Header {
 				if len(v) > 0 {
 					h[k] = v[0]
 				}
 			}
+
 			captured = append(captured, h)
 
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(mockOpenAIResponse())
+			_ = json.MarshalWrite(w, mockOpenAIResponse())
 		}))
+
 		return server, &captured
 	}
 
@@ -40,6 +44,7 @@ func TestUserAgent(t *testing.T) {
 
 	t.Run("default UA applied", func(t *testing.T) {
 		t.Parallel()
+
 		server, captured := newUAServer()
 		defer server.Close()
 
@@ -54,6 +59,7 @@ func TestUserAgent(t *testing.T) {
 
 	t.Run("WithUserAgent wins over default", func(t *testing.T) {
 		t.Parallel()
+
 		server, captured := newUAServer()
 		defer server.Close()
 
@@ -68,6 +74,7 @@ func TestUserAgent(t *testing.T) {
 
 	t.Run("WithUserAgent wins over WithHeaders", func(t *testing.T) {
 		t.Parallel()
+
 		server, captured := newUAServer()
 		defer server.Close()
 

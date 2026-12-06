@@ -6,7 +6,7 @@ on:
 
 jobs:
   build:
-    uses: charmbracelet/meta/.github/workflows/build.yml@main
+    uses: charmbracelet/meta/.github/workflows/build.yml@28b2b9903a309c7119db063328f8d1c46f3e064c # main
     with:
       go-version: ""
       go-version-file: ./go.mod

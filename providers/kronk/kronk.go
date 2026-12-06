@@ -73,6 +73,7 @@ func (p *provider) LanguageModel(ctx context.Context, modelURL string) (fantasy.
 
 	if krn, ok := p.kronks[modelURL]; ok {
 		opts := append(p.options.languageModelOptions, WithLanguageModelObjectMode(p.options.objectMode))
+
 		return newLanguageModel(modelURL, p.options.name, krn, opts...), nil
 	}
 
@@ -160,10 +161,12 @@ func (p *provider) newKronk(mp models.Path) (*kronk.Kronk, error) {
 
 func (p *provider) modelConfig(mp models.Path) model.Config {
 	cfg := model.NewConfig(p.options.modelOptions...)
+
 	cfg.ModelFiles = mp.ModelFiles
 	if cfg.ProjFile == "" {
 		cfg.ProjFile = mp.ProjFile
 	}
+
 	if cfg.MTPDrafterFile == "" {
 		cfg.MTPDrafterFile = mp.MTPFile
 	}

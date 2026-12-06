@@ -2,9 +2,8 @@ package fantasy
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
-	"fmt"
 	"net"
 	"strings"
 	"sync"
@@ -15,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// EchoTool is a simple tool that echoes back the input message
+// EchoTool is a simple tool that echoes back the input message.
 type EchoTool struct {
 	providerOptions ProviderOptions
 }
@@ -28,7 +27,7 @@ func (e *EchoTool) ProviderOptions() ProviderOptions {
 	return e.providerOptions
 }
 
-// Info returns the tool information
+// Info returns the tool information.
 func (e *EchoTool) Info() ToolInfo {
 	return ToolInfo{
 		Name:        "echo",
@@ -43,7 +42,7 @@ func (e *EchoTool) Info() ToolInfo {
 	}
 }
 
-// Run executes the echo tool
+// Run executes the echo tool.
 func (e *EchoTool) Run(ctx context.Context, params ToolCall) (ToolResponse, error) {
 	var input struct {
 		Message string `json:"message"`
@@ -60,7 +59,7 @@ func (e *EchoTool) Run(ctx context.Context, params ToolCall) (ToolResponse, erro
 	return NewTextResponse("Echo: " + input.Message), nil
 }
 
-// TestStreamingAgentCallbacks tests that all streaming callbacks are called correctly
+// TestStreamingAgentCallbacks tests that all streaming callbacks are called correctly.
 func TestStreamingAgentCallbacks(t *testing.T) {
 	t.Parallel()
 
@@ -72,39 +71,63 @@ func TestStreamingAgentCallbacks(t *testing.T) {
 		streamFunc: func(ctx context.Context, call Call) (StreamResponse, error) {
 			return func(yield func(StreamPart) bool) {
 				// Test all stream part types
-				if !yield(StreamPart{Type: StreamPartTypeWarnings, Warnings: []CallWarning{{Type: CallWarningTypeOther, Message: "test warning"}}}) {
+				if !yield(
+					StreamPart{
+						Type:     StreamPartTypeWarnings,
+						Warnings: []CallWarning{{Type: CallWarningTypeOther, Message: "test warning"}},
+					},
+				) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeTextStart, ID: "text-1"}) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeTextDelta, ID: "text-1", Delta: "Hello"}) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeTextEnd, ID: "text-1"}) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeReasoningStart, ID: "reasoning-1"}) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeReasoningDelta, ID: "reasoning-1", Delta: "thinking..."}) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeReasoningEnd, ID: "reasoning-1"}) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeToolInputStart, ID: "tool-1", ToolCallName: "test_tool"}) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeToolInputDelta, ID: "tool-1", Delta: `{"param"`}) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeToolInputEnd, ID: "tool-1"}) {
 					return
 				}
-				if !yield(StreamPart{Type: StreamPartTypeSource, ID: "source-1", SourceType: SourceTypeURL, URL: "https://example.com", Title: "Example"}) {
+
+				if !yield(
+					StreamPart{
+						Type:       StreamPartTypeSource,
+						ID:         "source-1",
+						SourceType: SourceTypeURL,
+						URL:        "https://example.com",
+						Title:      "Example",
+					},
+				) {
 					return
 				}
+
 				yield(StreamPart{
 					Type:         StreamPartTypeFinish,
 					Usage:        Usage{InputTokens: 5, OutputTokens: 2, TotalTokens: 7},
@@ -127,14 +150,17 @@ func TestStreamingAgentCallbacks(t *testing.T) {
 		},
 		OnAgentFinish: func(result *AgentResult) error {
 			callbacks["OnAgentFinish"] = true
+
 			return nil
 		},
 		OnStepStart: func(stepNumber int) error {
 			callbacks["OnStepStart"] = true
+
 			return nil
 		},
 		OnStepFinish: func(stepResult StepResult) error {
 			callbacks["OnStepFinish"] = true
+
 			return nil
 		},
 		OnFinish: func(result *AgentResult) {
@@ -145,62 +171,77 @@ func TestStreamingAgentCallbacks(t *testing.T) {
 		},
 		OnChunk: func(part StreamPart) error {
 			callbacks["OnChunk"] = true
+
 			return nil
 		},
 		OnWarnings: func(warnings []CallWarning) error {
 			callbacks["OnWarnings"] = true
+
 			return nil
 		},
 		OnTextStart: func(id string) error {
 			callbacks["OnTextStart"] = true
+
 			return nil
 		},
 		OnTextDelta: func(id, text string) error {
 			callbacks["OnTextDelta"] = true
+
 			return nil
 		},
 		OnTextEnd: func(id string) error {
 			callbacks["OnTextEnd"] = true
+
 			return nil
 		},
 		OnReasoningStart: func(id string, _ ReasoningContent) error {
 			callbacks["OnReasoningStart"] = true
+
 			return nil
 		},
 		OnReasoningDelta: func(id, text string) error {
 			callbacks["OnReasoningDelta"] = true
+
 			return nil
 		},
 		OnReasoningEnd: func(id string, content ReasoningContent) error {
 			callbacks["OnReasoningEnd"] = true
+
 			return nil
 		},
 		OnToolInputStart: func(id, toolName string) error {
 			callbacks["OnToolInputStart"] = true
+
 			return nil
 		},
 		OnToolInputDelta: func(id, delta string) error {
 			callbacks["OnToolInputDelta"] = true
+
 			return nil
 		},
 		OnToolInputEnd: func(id string) error {
 			callbacks["OnToolInputEnd"] = true
+
 			return nil
 		},
 		OnToolCall: func(toolCall ToolCallContent) error {
 			callbacks["OnToolCall"] = true
+
 			return nil
 		},
 		OnToolResult: func(result ToolResultContent) error {
 			callbacks["OnToolResult"] = true
+
 			return nil
 		},
 		OnSource: func(source SourceContent) error {
 			callbacks["OnSource"] = true
+
 			return nil
 		},
 		OnStreamFinish: func(usage Usage, finishReason FinishReason, providerMetadata ProviderMetadata) error {
 			callbacks["OnStreamFinish"] = true
+
 			return nil
 		},
 	}
@@ -242,7 +283,7 @@ func TestStreamingAgentCallbacks(t *testing.T) {
 	require.False(t, callbacks["OnToolResult"], "OnToolResult should not be called without actual tool results")
 }
 
-// TestStreamingAgentWithTools tests streaming agent with tool calls (mirrors TS test patterns)
+// TestStreamingAgentWithTools tests streaming agent with tool calls (mirrors TS test patterns).
 func TestStreamingAgentWithTools(t *testing.T) {
 	t.Parallel()
 
@@ -251,21 +292,26 @@ func TestStreamingAgentWithTools(t *testing.T) {
 	mockModel := &mockLanguageModel{
 		streamFunc: func(ctx context.Context, call Call) (StreamResponse, error) {
 			stepCount++
+
 			return func(yield func(StreamPart) bool) {
 				if stepCount == 1 {
 					// First step: make tool call
 					if !yield(StreamPart{Type: StreamPartTypeToolInputStart, ID: "tool-1", ToolCallName: "echo"}) {
 						return
 					}
+
 					if !yield(StreamPart{Type: StreamPartTypeToolInputDelta, ID: "tool-1", Delta: `{"message"`}) {
 						return
 					}
+
 					if !yield(StreamPart{Type: StreamPartTypeToolInputDelta, ID: "tool-1", Delta: `: "test"}`}) {
 						return
 					}
+
 					if !yield(StreamPart{Type: StreamPartTypeToolInputEnd, ID: "tool-1"}) {
 						return
 					}
+
 					if !yield(StreamPart{
 						Type:          StreamPartTypeToolCall,
 						ID:            "tool-1",
@@ -274,6 +320,7 @@ func TestStreamingAgentWithTools(t *testing.T) {
 					}) {
 						return
 					}
+
 					yield(StreamPart{
 						Type:         StreamPartTypeFinish,
 						Usage:        Usage{InputTokens: 10, OutputTokens: 5, TotalTokens: 15},
@@ -284,12 +331,17 @@ func TestStreamingAgentWithTools(t *testing.T) {
 					if !yield(StreamPart{Type: StreamPartTypeTextStart, ID: "text-1"}) {
 						return
 					}
-					if !yield(StreamPart{Type: StreamPartTypeTextDelta, ID: "text-1", Delta: "Tool executed successfully"}) {
+
+					if !yield(
+						StreamPart{Type: StreamPartTypeTextDelta, ID: "text-1", Delta: "Tool executed successfully"},
+					) {
 						return
 					}
+
 					if !yield(StreamPart{Type: StreamPartTypeTextEnd, ID: "text-1"}) {
 						return
 					}
+
 					yield(StreamPart{
 						Type:         StreamPartTypeFinish,
 						Usage:        Usage{InputTokens: 5, OutputTokens: 3, TotalTokens: 8},
@@ -310,41 +362,53 @@ func TestStreamingAgentWithTools(t *testing.T) {
 	ctx := context.Background()
 
 	// Track callback invocations
-	var toolInputStartCalled bool
-	var toolInputDeltaCalled bool
-	var toolInputEndCalled bool
-	var toolCallCalled bool
-	var toolResultCalled bool
+	var (
+		toolInputStartCalled bool
+		toolInputDeltaCalled bool
+		toolInputEndCalled   bool
+		toolCallCalled       bool
+		toolResultCalled     bool
+	)
 
 	// Create streaming call with callbacks
 	streamCall := AgentStreamCall{
 		Prompt: "Echo 'test'",
 		OnToolInputStart: func(id, toolName string) error {
 			toolInputStartCalled = true
+
 			require.Equal(t, "tool-1", id)
 			require.Equal(t, "echo", toolName)
+
 			return nil
 		},
 		OnToolInputDelta: func(id, delta string) error {
 			toolInputDeltaCalled = true
+
 			require.Equal(t, "tool-1", id)
 			require.Contains(t, []string{`{"message"`, `: "test"}`}, delta)
+
 			return nil
 		},
 		OnToolInputEnd: func(id string) error {
 			toolInputEndCalled = true
+
 			require.Equal(t, "tool-1", id)
+
 			return nil
 		},
 		OnToolCall: func(toolCall ToolCallContent) error {
 			toolCallCalled = true
+
 			require.Equal(t, "echo", toolCall.ToolName)
-			require.Equal(t, `{"message": "test"}`, toolCall.Input)
+			require.JSONEq(t, `{"message": "test"}`, toolCall.Input)
+
 			return nil
 		},
 		OnToolResult: func(result ToolResultContent) error {
 			toolResultCalled = true
+
 			require.Equal(t, "echo", result.ToolName)
+
 			return nil
 		},
 	}
@@ -359,16 +423,16 @@ func TestStreamingAgentWithTools(t *testing.T) {
 	require.True(t, toolInputEndCalled, "OnToolInputEnd should have been called")
 	require.True(t, toolCallCalled, "OnToolCall should have been called")
 	require.True(t, toolResultCalled, "OnToolResult should have been called")
-	require.Equal(t, 2, len(result.Steps)) // Two steps: tool call + final response
+	require.Len(t, result.Steps, 2) // Two steps: tool call + final response
 
 	// Check that tool was executed in first step
 	firstStep := result.Steps[0]
 	toolCalls := firstStep.Content.ToolCalls()
-	require.Equal(t, 1, len(toolCalls))
+	require.Len(t, toolCalls, 1)
 	require.Equal(t, "echo", toolCalls[0].ToolName)
 
 	toolResults := firstStep.Content.ToolResults()
-	require.Equal(t, 1, len(toolResults))
+	require.Len(t, toolResults, 1)
 	require.Equal(t, "echo", toolResults[0].ToolName)
 }
 
@@ -382,6 +446,7 @@ func TestStreamingAgentToolCallBeforeResult(t *testing.T) {
 	mockModel := &mockLanguageModel{
 		streamFunc: func(ctx context.Context, call Call) (StreamResponse, error) {
 			stepCount++
+
 			return func(yield func(StreamPart) bool) {
 				if stepCount == 1 {
 					// Emit two tool calls in the same step.
@@ -389,12 +454,17 @@ func TestStreamingAgentToolCallBeforeResult(t *testing.T) {
 						if !yield(StreamPart{Type: StreamPartTypeToolInputStart, ID: id, ToolCallName: "echo"}) {
 							return
 						}
-						if !yield(StreamPart{Type: StreamPartTypeToolInputDelta, ID: id, Delta: `{"message": "` + id + `"}`}) {
+
+						if !yield(
+							StreamPart{Type: StreamPartTypeToolInputDelta, ID: id, Delta: `{"message": "` + id + `"}`},
+						) {
 							return
 						}
+
 						if !yield(StreamPart{Type: StreamPartTypeToolInputEnd, ID: id}) {
 							return
 						}
+
 						if !yield(StreamPart{
 							Type:          StreamPartTypeToolCall,
 							ID:            id,
@@ -404,6 +474,7 @@ func TestStreamingAgentToolCallBeforeResult(t *testing.T) {
 							return
 						}
 					}
+
 					yield(StreamPart{
 						Type:         StreamPartTypeFinish,
 						FinishReason: FinishReasonToolCalls,
@@ -420,21 +491,27 @@ func TestStreamingAgentToolCallBeforeResult(t *testing.T) {
 
 	agent := NewAgent(mockModel, WithTools(&EchoTool{}))
 
-	var mu sync.Mutex
-	var events []string
+	var (
+		mu     sync.Mutex
+		events []string
+	)
 
 	_, err := agent.Stream(context.Background(), AgentStreamCall{
 		Prompt: "echo twice",
 		OnToolCall: func(tc ToolCallContent) error {
 			mu.Lock()
+
 			events = append(events, "call:"+tc.ToolCallID)
 			mu.Unlock()
+
 			return nil
 		},
 		OnToolResult: func(tr ToolResultContent) error {
 			mu.Lock()
+
 			events = append(events, "result:"+tr.ToolCallID)
 			mu.Unlock()
+
 			return nil
 		},
 	})
@@ -442,21 +519,24 @@ func TestStreamingAgentToolCallBeforeResult(t *testing.T) {
 
 	// Both OnToolCall events must appear before any OnToolResult event.
 	lastCallIdx := -1
+
 	firstResultIdx := len(events)
 	for i, e := range events {
 		if strings.HasPrefix(e, "call:") {
 			lastCallIdx = i
 		}
+
 		if strings.HasPrefix(e, "result:") && i < firstResultIdx {
 			firstResultIdx = i
 		}
 	}
+
 	require.Equal(t, 2, stepCount)
 	require.Less(t, lastCallIdx, firstResultIdx,
 		"all OnToolCall events must complete before the first OnToolResult; got %v", events)
 }
 
-// TestStreamingAgentTextDeltas tests text streaming (mirrors TS textStream tests)
+// TestStreamingAgentTextDeltas tests text streaming (mirrors TS textStream tests).
 func TestStreamingAgentTextDeltas(t *testing.T) {
 	t.Parallel()
 
@@ -467,18 +547,23 @@ func TestStreamingAgentTextDeltas(t *testing.T) {
 				if !yield(StreamPart{Type: StreamPartTypeTextStart, ID: "text-1"}) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeTextDelta, ID: "text-1", Delta: "Hello"}) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeTextDelta, ID: "text-1", Delta: ", "}) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeTextDelta, ID: "text-1", Delta: "world!"}) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeTextEnd, ID: "text-1"}) {
 					return
 				}
+
 				yield(StreamPart{
 					Type:         StreamPartTypeFinish,
 					Usage:        Usage{InputTokens: 3, OutputTokens: 10, TotalTokens: 13},
@@ -500,6 +585,7 @@ func TestStreamingAgentTextDeltas(t *testing.T) {
 			if text != "" {
 				textDeltas = append(textDeltas, text)
 			}
+
 			return nil
 		},
 	}
@@ -513,7 +599,7 @@ func TestStreamingAgentTextDeltas(t *testing.T) {
 	require.Equal(t, int64(13), result.TotalUsage.TotalTokens)
 }
 
-// TestStreamingAgentReasoning tests reasoning content (mirrors TS reasoning tests)
+// TestStreamingAgentReasoning tests reasoning content (mirrors TS reasoning tests).
 func TestStreamingAgentReasoning(t *testing.T) {
 	t.Parallel()
 
@@ -523,24 +609,39 @@ func TestStreamingAgentReasoning(t *testing.T) {
 				if !yield(StreamPart{Type: StreamPartTypeReasoningStart, ID: "reasoning-1"}) {
 					return
 				}
-				if !yield(StreamPart{Type: StreamPartTypeReasoningDelta, ID: "reasoning-1", Delta: "I will open the conversation"}) {
+
+				if !yield(
+					StreamPart{
+						Type:  StreamPartTypeReasoningDelta,
+						ID:    "reasoning-1",
+						Delta: "I will open the conversation",
+					},
+				) {
 					return
 				}
-				if !yield(StreamPart{Type: StreamPartTypeReasoningDelta, ID: "reasoning-1", Delta: " with witty banter."}) {
+
+				if !yield(
+					StreamPart{Type: StreamPartTypeReasoningDelta, ID: "reasoning-1", Delta: " with witty banter."},
+				) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeReasoningEnd, ID: "reasoning-1"}) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeTextStart, ID: "text-1"}) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeTextDelta, ID: "text-1", Delta: "Hi there!"}) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeTextEnd, ID: "text-1"}) {
 					return
 				}
+
 				yield(StreamPart{
 					Type:         StreamPartTypeFinish,
 					Usage:        Usage{InputTokens: 5, OutputTokens: 15, TotalTokens: 20},
@@ -553,17 +654,21 @@ func TestStreamingAgentReasoning(t *testing.T) {
 	agent := NewAgent(mockModel)
 	ctx := context.Background()
 
-	var reasoningDeltas []string
-	var textDeltas []string
+	var (
+		reasoningDeltas []string
+		textDeltas      []string
+	)
 
 	streamCall := AgentStreamCall{
 		Prompt: "Think and respond",
 		OnReasoningDelta: func(id, text string) error {
 			reasoningDeltas = append(reasoningDeltas, text)
+
 			return nil
 		},
 		OnTextDelta: func(id, text string) error {
 			textDeltas = append(textDeltas, text)
+
 			return nil
 		},
 	}
@@ -578,7 +683,7 @@ func TestStreamingAgentReasoning(t *testing.T) {
 	require.Equal(t, "I will open the conversation with witty banter.", result.Response.Content.ReasoningText())
 }
 
-// TestStreamingAgentError tests error handling (mirrors TS error tests)
+// TestStreamingAgentError tests error handling (mirrors TS error tests).
 func TestStreamingAgentError(t *testing.T) {
 	t.Parallel()
 
@@ -586,7 +691,7 @@ func TestStreamingAgentError(t *testing.T) {
 	mockModel := &mockLanguageModel{
 		streamFunc: func(ctx context.Context, call Call) (StreamResponse, error) {
 			return func(yield func(StreamPart) bool) {
-				yield(StreamPart{Type: StreamPartTypeError, Error: fmt.Errorf("mock stream error")})
+				yield(StreamPart{Type: StreamPartTypeError, Error: errors.New("mock stream error")})
 			}, nil
 		},
 	}
@@ -595,8 +700,10 @@ func TestStreamingAgentError(t *testing.T) {
 	ctx := context.Background()
 
 	// Track error callbacks
-	var errorOccurred bool
-	var errorMessage string
+	var (
+		errorOccurred bool
+		errorMessage  string
+	)
 
 	streamCall := AgentStreamCall{
 		Prompt: "This will fail",
@@ -615,7 +722,7 @@ func TestStreamingAgentError(t *testing.T) {
 	require.Contains(t, errorMessage, "mock stream error")
 }
 
-// TestStreamingAgentSources tests source handling (mirrors TS source tests)
+// TestStreamingAgentSources tests source handling (mirrors TS source tests).
 func TestStreamingAgentSources(t *testing.T) {
 	t.Parallel()
 
@@ -631,15 +738,19 @@ func TestStreamingAgentSources(t *testing.T) {
 				}) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeTextStart, ID: "text-1"}) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeTextDelta, ID: "text-1", Delta: "Hello!"}) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeTextEnd, ID: "text-1"}) {
 					return
 				}
+
 				if !yield(StreamPart{
 					Type:       StreamPartTypeSource,
 					ID:         "source-2",
@@ -648,6 +759,7 @@ func TestStreamingAgentSources(t *testing.T) {
 				}) {
 					return
 				}
+
 				yield(StreamPart{
 					Type:         StreamPartTypeFinish,
 					Usage:        Usage{InputTokens: 3, OutputTokens: 5, TotalTokens: 8},
@@ -666,6 +778,7 @@ func TestStreamingAgentSources(t *testing.T) {
 		Prompt: "Search and respond",
 		OnSource: func(source SourceContent) error {
 			sources = append(sources, source)
+
 			return nil
 		},
 	}
@@ -674,7 +787,7 @@ func TestStreamingAgentSources(t *testing.T) {
 	require.NoError(t, err)
 
 	// Verify sources were captured
-	require.Equal(t, 2, len(sources))
+	require.Len(t, sources, 2)
 	require.Equal(t, SourceTypeURL, sources[0].SourceType)
 	require.Equal(t, "https://example.com", sources[0].URL)
 	require.Equal(t, "Example", sources[0].Title)
@@ -683,7 +796,7 @@ func TestStreamingAgentSources(t *testing.T) {
 
 	// Verify sources are in final result
 	resultSources := result.Response.Content.Sources()
-	require.Equal(t, 2, len(resultSources))
+	require.Len(t, resultSources, 2)
 }
 
 func TestStreamingAgent_StopTurn(t *testing.T) {
@@ -693,20 +806,27 @@ func TestStreamingAgent_StopTurn(t *testing.T) {
 	mockModel := &mockLanguageModel{
 		streamFunc: func(ctx context.Context, call Call) (StreamResponse, error) {
 			stepCount++
+
 			return func(yield func(StreamPart) bool) {
 				if stepCount == 1 {
-					if !yield(StreamPart{Type: StreamPartTypeToolInputStart, ID: "tool-1", ToolCallName: "blocked_tool"}) {
+					if !yield(
+						StreamPart{Type: StreamPartTypeToolInputStart, ID: "tool-1", ToolCallName: "blocked_tool"},
+					) {
 						return
 					}
+
 					if !yield(StreamPart{Type: StreamPartTypeToolInputDelta, ID: "tool-1", Delta: `{"message"`}) {
 						return
 					}
+
 					if !yield(StreamPart{Type: StreamPartTypeToolInputDelta, ID: "tool-1", Delta: `: "test"}`}) {
 						return
 					}
+
 					if !yield(StreamPart{Type: StreamPartTypeToolInputEnd, ID: "tool-1"}) {
 						return
 					}
+
 					if !yield(StreamPart{
 						Type:          StreamPartTypeToolCall,
 						ID:            "tool-1",
@@ -715,6 +835,7 @@ func TestStreamingAgent_StopTurn(t *testing.T) {
 					}) {
 						return
 					}
+
 					yield(StreamPart{
 						Type:         StreamPartTypeFinish,
 						Usage:        Usage{InputTokens: 10, OutputTokens: 5, TotalTokens: 15},
@@ -738,6 +859,7 @@ func TestStreamingAgent_StopTurn(t *testing.T) {
 		func(ctx context.Context, input BlockedInput, _ ToolCall) (ToolResponse, error) {
 			resp := NewTextErrorResponse("permission denied")
 			resp.StopTurn = true
+
 			return resp, nil
 		},
 	)
@@ -770,6 +892,7 @@ func TestStreamingAgent_SkipsToolDispatchWhenTruncated(t *testing.T) {
 	t.Parallel()
 
 	var toolExecuted bool
+
 	mockModel := &mockLanguageModel{
 		streamFunc: func(ctx context.Context, call Call) (StreamResponse, error) {
 			return func(yield func(StreamPart) bool) {
@@ -777,12 +900,15 @@ func TestStreamingAgent_SkipsToolDispatchWhenTruncated(t *testing.T) {
 				if !yield(StreamPart{Type: StreamPartTypeToolInputStart, ID: "call-trunc", ToolCallName: "echo"}) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeToolInputDelta, ID: "call-trunc", Delta: `{"message":"tr`}) {
 					return
 				}
+
 				if !yield(StreamPart{Type: StreamPartTypeToolInputEnd, ID: "call-trunc"}) {
 					return
 				}
+
 				if !yield(StreamPart{
 					Type:          StreamPartTypeToolCall,
 					ID:            "call-trunc",
@@ -830,6 +956,7 @@ func (t *trackingEchoTool) Run(ctx context.Context, params ToolCall) (ToolRespon
 	if t.onExecute != nil {
 		t.onExecute()
 	}
+
 	return (&EchoTool{}).Run(ctx, params)
 }
 
@@ -855,21 +982,35 @@ func TestStreamingAgent_SkipsToolDispatchOnAbnormalFinish(t *testing.T) {
 			t.Parallel()
 
 			var toolExecuted bool
+
 			mockModel := &mockLanguageModel{
 				streamFunc: func(ctx context.Context, call Call) (StreamResponse, error) {
 					return func(yield func(StreamPart) bool) {
 						if !yield(StreamPart{Type: StreamPartTypeToolInputStart, ID: "call-x", ToolCallName: "echo"}) {
 							return
 						}
-						if !yield(StreamPart{Type: StreamPartTypeToolInputDelta, ID: "call-x", Delta: `{"message":"hi"}`}) {
+
+						if !yield(
+							StreamPart{Type: StreamPartTypeToolInputDelta, ID: "call-x", Delta: `{"message":"hi"}`},
+						) {
 							return
 						}
+
 						if !yield(StreamPart{Type: StreamPartTypeToolInputEnd, ID: "call-x"}) {
 							return
 						}
-						if !yield(StreamPart{Type: StreamPartTypeToolCall, ID: "call-x", ToolCallName: "echo", ToolCallInput: `{"message":"hi"}`}) {
+
+						if !yield(
+							StreamPart{
+								Type:          StreamPartTypeToolCall,
+								ID:            "call-x",
+								ToolCallName:  "echo",
+								ToolCallInput: `{"message":"hi"}`,
+							},
+						) {
 							return
 						}
+
 						yield(StreamPart{
 							Type:         StreamPartTypeFinish,
 							Usage:        Usage{InputTokens: 10, OutputTokens: 20, TotalTokens: 30},
@@ -901,9 +1042,11 @@ func TestStreamingAgent_ParallelToolResultsInCallOrder(t *testing.T) {
 	type input struct {
 		N int `json:"n"`
 	}
+
 	slow := NewParallelAgentTool("slow", "finishes last",
 		func(ctx context.Context, in input, call ToolCall) (ToolResponse, error) {
 			time.Sleep(50 * time.Millisecond)
+
 			return NewTextResponse("slow-result"), nil
 		})
 	fast := NewParallelAgentTool("fast", "finishes first",
@@ -919,18 +1062,47 @@ func TestStreamingAgent_ParallelToolResultsInCallOrder(t *testing.T) {
 						yield(StreamPart{Type: StreamPartTypeTextStart, ID: "t"})
 						yield(StreamPart{Type: StreamPartTypeTextDelta, ID: "t", Delta: "done"})
 						yield(StreamPart{Type: StreamPartTypeTextEnd, ID: "t"})
-						yield(StreamPart{Type: StreamPartTypeFinish, FinishReason: FinishReasonStop, Usage: Usage{TotalTokens: 5}})
+						yield(
+							StreamPart{
+								Type:         StreamPartTypeFinish,
+								FinishReason: FinishReasonStop,
+								Usage:        Usage{TotalTokens: 5},
+							},
+						)
 					}, nil
 				}
 			}
+
 			return func(yield func(StreamPart) bool) {
-				if !yield(StreamPart{Type: StreamPartTypeToolCall, ID: "call-slow", ToolCallName: "slow", ToolCallInput: `{"n":1}`}) {
+				if !yield(
+					StreamPart{
+						Type:          StreamPartTypeToolCall,
+						ID:            "call-slow",
+						ToolCallName:  "slow",
+						ToolCallInput: `{"n":1}`,
+					},
+				) {
 					return
 				}
-				if !yield(StreamPart{Type: StreamPartTypeToolCall, ID: "call-fast", ToolCallName: "fast", ToolCallInput: `{"n":2}`}) {
+
+				if !yield(
+					StreamPart{
+						Type:          StreamPartTypeToolCall,
+						ID:            "call-fast",
+						ToolCallName:  "fast",
+						ToolCallInput: `{"n":2}`,
+					},
+				) {
 					return
 				}
-				yield(StreamPart{Type: StreamPartTypeFinish, FinishReason: FinishReasonToolCalls, Usage: Usage{TotalTokens: 10}})
+
+				yield(
+					StreamPart{
+						Type:         StreamPartTypeFinish,
+						FinishReason: FinishReasonToolCalls,
+						Usage:        Usage{TotalTokens: 10},
+					},
+				)
 			}, nil
 		},
 	}
@@ -941,11 +1113,13 @@ func TestStreamingAgent_ParallelToolResultsInCallOrder(t *testing.T) {
 	require.Len(t, result.Steps, 2)
 
 	var order []string
+
 	for _, c := range result.Steps[0].Content {
 		if tr, ok := AsContentType[ToolResultContent](c); ok {
 			order = append(order, tr.ToolCallID)
 		}
 	}
+
 	require.Equal(t, []string{"call-slow", "call-fast"}, order,
 		"results must follow call order, not completion order")
 }
@@ -963,14 +1137,25 @@ func TestStreamingAgent_NoRepairOrOnToolCallBeforeAbnormalFinish(t *testing.T) {
 			t.Parallel()
 
 			var repaired, onToolCallFired, executed bool
+
 			model := &mockLanguageModel{
 				streamFunc: func(ctx context.Context, call Call) (StreamResponse, error) {
 					return func(yield func(StreamPart) bool) {
 						// ToolCall emitted BEFORE the finish part.
-						if !yield(StreamPart{Type: StreamPartTypeToolCall, ID: "call-x", ToolCallName: "echo", ToolCallInput: `{"message":"tr`}) {
+						if !yield(
+							StreamPart{
+								Type:          StreamPartTypeToolCall,
+								ID:            "call-x",
+								ToolCallName:  "echo",
+								ToolCallInput: `{"message":"tr`,
+							},
+						) {
 							return
 						}
-						yield(StreamPart{Type: StreamPartTypeFinish, FinishReason: reason, Usage: Usage{TotalTokens: 10}})
+
+						yield(
+							StreamPart{Type: StreamPartTypeFinish, FinishReason: reason, Usage: Usage{TotalTokens: 10}},
+						)
 					}, nil
 				},
 			}
@@ -982,6 +1167,7 @@ func TestStreamingAgent_NoRepairOrOnToolCallBeforeAbnormalFinish(t *testing.T) {
 					repaired = true
 					c := options.OriginalToolCall
 					c.Input = `{"message":"fixed"}`
+
 					return &c, nil
 				}),
 			)
@@ -990,6 +1176,7 @@ func TestStreamingAgent_NoRepairOrOnToolCallBeforeAbnormalFinish(t *testing.T) {
 				Prompt: "test",
 				OnToolCall: func(ToolCallContent) error {
 					onToolCallFired = true
+
 					return nil
 				},
 			})
@@ -1000,13 +1187,15 @@ func TestStreamingAgent_NoRepairOrOnToolCallBeforeAbnormalFinish(t *testing.T) {
 			require.Len(t, result.Steps, 1)
 			// The raw call is still recorded for the step.
 			var calls []ToolCallContent
+
 			for _, c := range result.Steps[0].Content {
 				if tc, ok := AsContentType[ToolCallContent](c); ok {
 					calls = append(calls, tc)
 				}
 			}
+
 			require.Len(t, calls, 1)
-			require.Equal(t, `{"message":"tr`, calls[0].Input, "raw (unrepaired) input must be recorded")
+			require.JSONEq(t, `{"message":"tr`, calls[0].Input, "raw (unrepaired) input must be recorded")
 		})
 	}
 }
@@ -1029,17 +1218,41 @@ func TestStreamingAgent_ProviderExecutedToolCallGatedOnFinish(t *testing.T) {
 			t.Parallel()
 
 			var onToolCallFired bool
+
 			model := &mockLanguageModel{
 				streamFunc: func(ctx context.Context, call Call) (StreamResponse, error) {
 					return func(yield func(StreamPart) bool) {
 						// Provider-executed tool call (e.g. web search)
-						if !yield(StreamPart{Type: StreamPartTypeToolCall, ID: "ws-1", ToolCallName: "web_search", ToolCallInput: `{"q":"x"}`, ProviderExecuted: true}) {
+						if !yield(
+							StreamPart{
+								Type:             StreamPartTypeToolCall,
+								ID:               "ws-1",
+								ToolCallName:     "web_search",
+								ToolCallInput:    `{"q":"x"}`,
+								ProviderExecuted: true,
+							},
+						) {
 							return
 						}
-						if !yield(StreamPart{Type: StreamPartTypeToolResult, ID: "ws-1", ToolCallName: "web_search", ProviderExecuted: true}) {
+
+						if !yield(
+							StreamPart{
+								Type:             StreamPartTypeToolResult,
+								ID:               "ws-1",
+								ToolCallName:     "web_search",
+								ProviderExecuted: true,
+							},
+						) {
 							return
 						}
-						yield(StreamPart{Type: StreamPartTypeFinish, FinishReason: tc.reason, Usage: Usage{TotalTokens: 10}})
+
+						yield(
+							StreamPart{
+								Type:         StreamPartTypeFinish,
+								FinishReason: tc.reason,
+								Usage:        Usage{TotalTokens: 10},
+							},
+						)
 					}, nil
 				},
 			}
@@ -1049,6 +1262,7 @@ func TestStreamingAgent_ProviderExecutedToolCallGatedOnFinish(t *testing.T) {
 				Prompt: "test",
 				OnToolCall: func(ToolCallContent) error {
 					onToolCallFired = true
+
 					return nil
 				},
 			})
@@ -1069,6 +1283,7 @@ func TestStreamingAgent_ToolErrorReachesTheModel(t *testing.T) {
 	t.Parallel()
 
 	type input struct{}
+
 	toolErr := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
 
 	for _, tc := range []struct {
@@ -1081,6 +1296,7 @@ func TestStreamingAgent_ToolErrorReachesTheModel(t *testing.T) {
 				return NewAgentTool("boom", "always fails",
 					func(ctx context.Context, in input, call ToolCall) (ToolResponse, error) {
 						runs.Add(1)
+
 						return ToolResponse{}, toolErr
 					})
 			},
@@ -1091,6 +1307,7 @@ func TestStreamingAgent_ToolErrorReachesTheModel(t *testing.T) {
 				return NewParallelAgentTool("boom", "always fails",
 					func(ctx context.Context, in input, call ToolCall) (ToolResponse, error) {
 						runs.Add(1)
+
 						return ToolResponse{}, toolErr
 					})
 			},
@@ -1100,27 +1317,54 @@ func TestStreamingAgent_ToolErrorReachesTheModel(t *testing.T) {
 			t.Parallel()
 
 			var toolRuns, streamCalls atomic.Int32
+
 			mockModel := &mockLanguageModel{
 				streamFunc: func(ctx context.Context, call Call) (StreamResponse, error) {
 					n := streamCalls.Add(1)
+
 					return func(yield func(StreamPart) bool) {
 						if n == 1 {
-							if !yield(StreamPart{Type: StreamPartTypeToolCall, ID: "call-1", ToolCallName: "boom", ToolCallInput: `{}`}) {
+							if !yield(
+								StreamPart{
+									Type:          StreamPartTypeToolCall,
+									ID:            "call-1",
+									ToolCallName:  "boom",
+									ToolCallInput: `{}`,
+								},
+							) {
 								return
 							}
-							yield(StreamPart{Type: StreamPartTypeFinish, FinishReason: FinishReasonToolCalls, Usage: Usage{TotalTokens: 10}})
+
+							yield(
+								StreamPart{
+									Type:         StreamPartTypeFinish,
+									FinishReason: FinishReasonToolCalls,
+									Usage:        Usage{TotalTokens: 10},
+								},
+							)
+
 							return
 						}
+
 						if !yield(StreamPart{Type: StreamPartTypeTextStart, ID: "t1"}) {
 							return
 						}
+
 						if !yield(StreamPart{Type: StreamPartTypeTextDelta, ID: "t1", Delta: "could not reach it"}) {
 							return
 						}
+
 						if !yield(StreamPart{Type: StreamPartTypeTextEnd, ID: "t1"}) {
 							return
 						}
-						yield(StreamPart{Type: StreamPartTypeFinish, FinishReason: FinishReasonStop, Usage: Usage{TotalTokens: 10}})
+
+						yield(
+							StreamPart{
+								Type:         StreamPartTypeFinish,
+								FinishReason: FinishReasonStop,
+								Usage:        Usage{TotalTokens: 10},
+							},
+						)
 					}, nil
 				},
 			}
@@ -1140,6 +1384,7 @@ func TestStreamingAgent_ToolErrorReachesTheModel(t *testing.T) {
 			for _, step := range res.Steps {
 				results = append(results, step.Content.ToolResults()...)
 			}
+
 			require.Len(t, results, 1)
 			errResult, ok := results[0].Result.(ToolResultOutputContentError)
 			require.True(t, ok, "the tool failure must be recorded as an error result")
@@ -1160,24 +1405,37 @@ func TestStreamingAgent_CancelDuringToolEndsRun(t *testing.T) {
 	t.Parallel()
 
 	type input struct{}
+
 	ctx, cancel := context.WithCancel(context.Background())
 
 	var toolRuns, streamCalls atomic.Int32
+
 	tool := NewAgentTool("boom", "cancels the run",
 		func(ctx context.Context, in input, call ToolCall) (ToolResponse, error) {
 			toolRuns.Add(1)
 			cancel()
+
 			return ToolResponse{}, errors.New("could not finish")
 		})
 
 	mockModel := &mockLanguageModel{
 		streamFunc: func(ctx context.Context, call Call) (StreamResponse, error) {
 			streamCalls.Add(1)
+
 			return func(yield func(StreamPart) bool) {
-				if !yield(StreamPart{Type: StreamPartTypeToolCall, ID: "call-1", ToolCallName: "boom", ToolCallInput: `{}`}) {
+				if !yield(
+					StreamPart{Type: StreamPartTypeToolCall, ID: "call-1", ToolCallName: "boom", ToolCallInput: `{}`},
+				) {
 					return
 				}
-				yield(StreamPart{Type: StreamPartTypeFinish, FinishReason: FinishReasonToolCalls, Usage: Usage{TotalTokens: 10}})
+
+				yield(
+					StreamPart{
+						Type:         StreamPartTypeFinish,
+						FinishReason: FinishReasonToolCalls,
+						Usage:        Usage{TotalTokens: 10},
+					},
+				)
 			}, nil
 		},
 	}

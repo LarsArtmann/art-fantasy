@@ -2,7 +2,8 @@ package openaicompat
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"net/http"
@@ -27,9 +28,10 @@ func prismHeaderFunc(header http.Header, metadata *openai.ProviderMetadata) {
 	} {
 		if v := header.Get(key); v != "" {
 			if metadata.ExtraFields == nil {
-				metadata.ExtraFields = make(map[string]json.RawMessage)
+				metadata.ExtraFields = make(map[string]jsontext.Value)
 			}
-			metadata.ExtraFields[field] = json.RawMessage(strconv.Quote(v))
+
+			metadata.ExtraFields[field] = jsontext.Value(strconv.Quote(v))
 		}
 	}
 }
@@ -38,26 +40,49 @@ func prismHeaderFunc(header http.Header, metadata *openai.ProviderMetadata) {
 // requests with canned payloads carrying the Prism router headers.
 func servePrism(t *testing.T) *httptest.Server {
 	t.Helper()
+
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Prism-Model-Id", "prism-42")
 		w.Header().Set("X-Prism-Model-Name", "GPT-5.2 Codex Max")
+
 		var reqShape struct {
 			Stream bool `json:"stream"`
 		}
+
 		body, _ := io.ReadAll(r.Body)
+
 		_ = json.Unmarshal(body, &reqShape)
 		if reqShape.Stream {
 			w.Header().Set("Content-Type", "text/event-stream")
-			_, _ = w.Write([]byte("data: {\"id\":\"z\",\"created\":1,\"model\":\"prism\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hi\"},\"finish_reason\":null}]}\n\n"))
-			_, _ = w.Write([]byte("data: {\"id\":\"z\",\"created\":1,\"model\":\"prism\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"))
-			_, _ = w.Write([]byte("data: {\"id\":\"z\",\"created\":1,\"model\":\"prism\",\"choices\":[],\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":1,\"total_tokens\":2}}\n\n"))
+			_, _ = w.Write(
+				[]byte(
+					"data: {\"id\":\"z\",\"created\":1,\"model\":\"prism\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hi\"},\"finish_reason\":null}]}\n\n",
+				),
+			)
+			_, _ = w.Write(
+				[]byte(
+					"data: {\"id\":\"z\",\"created\":1,\"model\":\"prism\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+				),
+			)
+			_, _ = w.Write(
+				[]byte(
+					"data: {\"id\":\"z\",\"created\":1,\"model\":\"prism\",\"choices\":[],\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":1,\"total_tokens\":2}}\n\n",
+				),
+			)
 			_, _ = w.Write([]byte("data: [DONE]\n\n"))
+
 			return
 		}
+
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"id":"z","created":1,"model":"prism","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"Hi"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`))
+		_, _ = w.Write(
+			[]byte(
+				`{"id":"z","created":1,"model":"prism","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"Hi"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`,
+			),
+		)
 	}))
 	t.Cleanup(srv.Close)
+
 	return srv
 }
 
@@ -72,17 +97,20 @@ func prompt() fantasy.Prompt {
 
 func prismProvider(t *testing.T, srv *httptest.Server) fantasy.Provider {
 	t.Helper()
+
 	provider, err := New(
 		WithBaseURL(srv.URL),
 		WithAPIKey("test"),
 		WithLanguageModelOptions(openai.WithLanguageModelHeaderFunc(prismHeaderFunc)),
 	)
 	require.NoError(t, err)
+
 	return provider
 }
 
 func requirePrismFields(t *testing.T, metadata fantasy.ProviderMetadata) {
 	t.Helper()
+
 	data, ok := metadata[openai.Name]
 	require.True(t, ok, "expected openai provider metadata")
 	providerMetadata, ok := data.(*openai.ProviderMetadata)
@@ -90,11 +118,13 @@ func requirePrismFields(t *testing.T, metadata fantasy.ProviderMetadata) {
 	require.NotNil(t, providerMetadata.ExtraFields)
 
 	var modelID string
+
 	ok = providerMetadata.ExtraField("x-prism-model-id", &modelID)
 	require.True(t, ok)
 	require.Equal(t, "prism-42", modelID)
 
 	var modelName string
+
 	ok = providerMetadata.ExtraField("x-prism-model-name", &modelName)
 	require.True(t, ok)
 	require.Equal(t, "GPT-5.2 Codex Max", modelName)
@@ -121,12 +151,15 @@ func TestResponseHeaders_Stream(t *testing.T) {
 
 	stream, err := lm.Stream(context.Background(), fantasy.Call{Prompt: prompt()})
 	require.NoError(t, err)
+
 	var finish *fantasy.StreamPart
+
 	for part := range stream {
 		if part.Type == fantasy.StreamPartTypeFinish {
 			finish = &part
 		}
 	}
+
 	require.NotNil(t, finish, "expected a finish part")
 	requirePrismFields(t, finish.ProviderMetadata)
 }
@@ -139,8 +172,16 @@ func TestResponseHeaders_StreamWithoutUsage(t *testing.T) {
 		w.Header().Set("X-Prism-Model-Id", "prism-42")
 		w.Header().Set("X-Prism-Model-Name", "GPT-5.2 Codex Max")
 		w.Header().Set("Content-Type", "text/event-stream")
-		_, _ = w.Write([]byte("data: {\"id\":\"z\",\"created\":1,\"model\":\"prism\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hi\"},\"finish_reason\":null}]}\n\n"))
-		_, _ = w.Write([]byte("data: {\"id\":\"z\",\"created\":1,\"model\":\"prism\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"))
+		_, _ = w.Write(
+			[]byte(
+				"data: {\"id\":\"z\",\"created\":1,\"model\":\"prism\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hi\"},\"finish_reason\":null}]}\n\n",
+			),
+		)
+		_, _ = w.Write(
+			[]byte(
+				"data: {\"id\":\"z\",\"created\":1,\"model\":\"prism\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+			),
+		)
 		_, _ = w.Write([]byte("data: [DONE]\n\n"))
 	}))
 	t.Cleanup(srv.Close)
@@ -150,12 +191,15 @@ func TestResponseHeaders_StreamWithoutUsage(t *testing.T) {
 
 	stream, err := lm.Stream(context.Background(), fantasy.Call{Prompt: prompt()})
 	require.NoError(t, err)
+
 	var finish *fantasy.StreamPart
+
 	for part := range stream {
 		if part.Type == fantasy.StreamPartTypeFinish {
 			finish = &part
 		}
 	}
+
 	require.NotNil(t, finish)
 	require.Zero(t, finish.Usage.TotalTokens)
 	requirePrismFields(t, finish.ProviderMetadata)
@@ -165,18 +209,24 @@ func TestResponseHeaders_StreamWithoutUsage(t *testing.T) {
 // non-streaming) with canned payloads carrying the Prism router headers.
 func serveResponses(t *testing.T) *httptest.Server {
 	t.Helper()
+
 	const responseBody = `{"id":"resp_1","object":"response","created_at":1,"status":"completed","model":"gpt-5","output":[{"id":"msg_1","type":"message","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Hi","annotations":[]}]}],"usage":{"input_tokens":1,"output_tokens":1,"output_tokens_details":{},"total_tokens":2}}`
+
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Prism-Model-Id", "prism-42")
 		w.Header().Set("X-Prism-Model-Name", "GPT-5.2 Codex Max")
+
 		var reqShape struct {
 			Stream bool `json:"stream"`
 		}
+
 		body, _ := io.ReadAll(r.Body)
+
 		_ = json.Unmarshal(body, &reqShape)
 		if reqShape.Stream {
 			w.Header().Set("Content-Type", "text/event-stream")
 			rc := http.NewResponseController(w)
+
 			events := []string{
 				`{"type":"response.created","response":` + responseBody + `}`,
 				`{"type":"response.output_item.added","output_index":0,"item":{"id":"msg_1","type":"message","role":"assistant","status":"in_progress","content":[]}}`,
@@ -185,19 +235,24 @@ func serveResponses(t *testing.T) *httptest.Server {
 			}
 			for _, event := range events {
 				fmt.Fprintf(w, "event: %s\ndata: %s\n\n", strings.SplitN(event, ":", 2)[0][2:], event)
+
 				_ = rc.Flush()
 			}
+
 			return
 		}
+
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(responseBody))
 	}))
 	t.Cleanup(srv.Close)
+
 	return srv
 }
 
 func prismResponsesProvider(t *testing.T, srv *httptest.Server) fantasy.Provider {
 	t.Helper()
+
 	provider, err := New(
 		WithBaseURL(srv.URL),
 		WithAPIKey("test"),
@@ -205,11 +260,13 @@ func prismResponsesProvider(t *testing.T, srv *httptest.Server) fantasy.Provider
 		WithLanguageModelOptions(openai.WithLanguageModelHeaderFunc(prismHeaderFunc)),
 	)
 	require.NoError(t, err)
+
 	return provider
 }
 
 func requirePrismResponsesFields(t *testing.T, metadata fantasy.ProviderMetadata) {
 	t.Helper()
+
 	data, ok := metadata[openai.Name]
 	require.True(t, ok, "expected openai provider metadata")
 	responsesMetadata, ok := data.(*openai.ResponsesProviderMetadata)
@@ -217,11 +274,13 @@ func requirePrismResponsesFields(t *testing.T, metadata fantasy.ProviderMetadata
 	require.NotNil(t, responsesMetadata.ExtraFields)
 
 	var modelID string
+
 	ok = responsesMetadata.ExtraField("x-prism-model-id", &modelID)
 	require.True(t, ok)
 	require.Equal(t, "prism-42", modelID)
 
 	var modelName string
+
 	ok = responsesMetadata.ExtraField("x-prism-model-name", &modelName)
 	require.True(t, ok)
 	require.Equal(t, "GPT-5.2 Codex Max", modelName)
@@ -248,12 +307,15 @@ func TestResponseHeaders_ResponsesStream(t *testing.T) {
 
 	stream, err := lm.Stream(context.Background(), fantasy.Call{Prompt: prompt()})
 	require.NoError(t, err)
+
 	var finish *fantasy.StreamPart
+
 	for part := range stream {
 		if part.Type == fantasy.StreamPartTypeFinish {
 			finish = &part
 		}
 	}
+
 	require.NotNil(t, finish, "expected a finish part")
 	requirePrismResponsesFields(t, finish.ProviderMetadata)
 }
@@ -263,21 +325,37 @@ func TestResponseHeaders_ResponsesStream(t *testing.T) {
 // client only after the response body is fully consumed.
 func servePrismTrailers(t *testing.T) *httptest.Server {
 	t.Helper()
+
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var reqShape struct {
 			Stream bool `json:"stream"`
 		}
+
 		body, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(body, &reqShape)
+
 		w.Header().Set("Trailer", "X-Prism-Hypercredit-Savings")
+
 		if reqShape.Stream {
 			w.Header().Set("Content-Type", "text/event-stream")
 			rc := http.NewResponseController(w)
-			_, _ = w.Write([]byte("data: {\"id\":\"z\",\"created\":1,\"model\":\"prism\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hi\"},\"finish_reason\":null}]}\n\n"))
+			_, _ = w.Write(
+				[]byte(
+					"data: {\"id\":\"z\",\"created\":1,\"model\":\"prism\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hi\"},\"finish_reason\":null}]}\n\n",
+				),
+			)
 			_ = rc.Flush()
-			_, _ = w.Write([]byte("data: {\"id\":\"z\",\"created\":1,\"model\":\"prism\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"))
+			_, _ = w.Write(
+				[]byte(
+					"data: {\"id\":\"z\",\"created\":1,\"model\":\"prism\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+				),
+			)
 			_ = rc.Flush()
-			_, _ = w.Write([]byte("data: {\"id\":\"z\",\"created\":1,\"model\":\"prism\",\"choices\":[],\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":1,\"total_tokens\":2}}\n\n"))
+			_, _ = w.Write(
+				[]byte(
+					"data: {\"id\":\"z\",\"created\":1,\"model\":\"prism\",\"choices\":[],\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":1,\"total_tokens\":2}}\n\n",
+				),
+			)
 			_ = rc.Flush()
 			_, _ = w.Write([]byte("data: [DONE]\n\n"))
 			_ = rc.Flush()
@@ -288,24 +366,33 @@ func servePrismTrailers(t *testing.T) *httptest.Server {
 			// the stream's terminal event.
 			time.Sleep(100 * time.Millisecond)
 			w.Header().Set("X-Prism-Hypercredit-Savings", "1.5")
+
 			return
 		}
+
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"id":"z","created":1,"model":"prism","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"Hi"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`))
+		_, _ = w.Write(
+			[]byte(
+				`{"id":"z","created":1,"model":"prism","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"Hi"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`,
+			),
+		)
 		w.Header().Set("X-Prism-Hypercredit-Savings", "1.5")
 	}))
 	t.Cleanup(srv.Close)
+
 	return srv
 }
 
 func requirePrismTrailerField(t *testing.T, metadata fantasy.ProviderMetadata) {
 	t.Helper()
+
 	data, ok := metadata[openai.Name]
 	require.True(t, ok, "expected openai provider metadata")
 	providerMetadata, ok := data.(*openai.ProviderMetadata)
 	require.True(t, ok, "expected *openai.ProviderMetadata")
 
 	var savings string
+
 	ok = providerMetadata.ExtraField("x-prism-hypercredit-savings", &savings)
 	require.True(t, ok)
 	require.Equal(t, "1.5", savings)
@@ -332,12 +419,15 @@ func TestResponseTrailers_Stream(t *testing.T) {
 
 	stream, err := lm.Stream(context.Background(), fantasy.Call{Prompt: prompt()})
 	require.NoError(t, err)
+
 	var finish *fantasy.StreamPart
+
 	for part := range stream {
 		if part.Type == fantasy.StreamPartTypeFinish {
 			finish = &part
 		}
 	}
+
 	require.NotNil(t, finish, "expected a finish part")
 	requirePrismTrailerField(t, finish.ProviderMetadata)
 }

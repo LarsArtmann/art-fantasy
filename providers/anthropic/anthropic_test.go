@@ -591,6 +591,7 @@ func TestParseContextTooLargeError(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
 			providerErr := &fantasy.ProviderError{Message: tt.message}
 			parseContextTooLargeError(tt.message, providerErr)
 
@@ -675,6 +676,7 @@ func TestGenerate_SendsThinkingDisplay(t *testing.T) {
 			options: func() *ProviderOptions {
 				effort := EffortMedium
 				display := ThinkingDisplayOmitted
+
 				return &ProviderOptions{Effort: &effort, ThinkingDisplay: &display}
 			},
 			wantType:    "adaptive",
@@ -685,6 +687,7 @@ func TestGenerate_SendsThinkingDisplay(t *testing.T) {
 			model: "claude-sonnet-4-20250514",
 			options: func() *ProviderOptions {
 				display := ThinkingDisplaySummarized
+
 				return &ProviderOptions{
 					Thinking:        &ThinkingProviderOption{BudgetTokens: 2048},
 					ThinkingDisplay: &display,
@@ -699,6 +702,7 @@ func TestGenerate_SendsThinkingDisplay(t *testing.T) {
 			model: "claude-opus-4-7-20260101",
 			options: func() *ProviderOptions {
 				effort := EffortHigh
+
 				return &ProviderOptions{Effort: &effort}
 			},
 			wantType:    "adaptive",
@@ -709,6 +713,7 @@ func TestGenerate_SendsThinkingDisplay(t *testing.T) {
 			model: "us.anthropic.claude-opus-4-8-20260101-v1:0",
 			options: func() *ProviderOptions {
 				effort := EffortHigh
+
 				return &ProviderOptions{Effort: &effort}
 			},
 			wantType:    "adaptive",
@@ -720,6 +725,7 @@ func TestGenerate_SendsThinkingDisplay(t *testing.T) {
 			options: func() *ProviderOptions {
 				effort := EffortHigh
 				display := ThinkingDisplayOmitted
+
 				return &ProviderOptions{Effort: &effort, ThinkingDisplay: &display}
 			},
 			wantType:    "adaptive",
@@ -748,6 +754,7 @@ func TestGenerate_SendsThinkingDisplay(t *testing.T) {
 			model: "claude-opus-4-6-20260101",
 			options: func() *ProviderOptions {
 				effort := EffortHigh
+
 				return &ProviderOptions{Effort: &effort}
 			},
 			wantType: "adaptive",
@@ -755,7 +762,6 @@ func TestGenerate_SendsThinkingDisplay(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		tt := tt
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -781,11 +787,13 @@ func TestGenerate_SendsThinkingDisplay(t *testing.T) {
 			thinking, ok := call.body["thinking"].(map[string]any)
 			require.True(t, ok)
 			require.Equal(t, tt.wantType, thinking["type"])
+
 			if tt.wantDisplay == "" {
 				require.NotContains(t, thinking, "display")
 			} else {
 				require.Equal(t, tt.wantDisplay, thinking["display"])
 			}
+
 			if tt.wantBudget != 0 {
 				require.InDelta(t, tt.wantBudget, thinking["budget_tokens"], 0)
 			}
@@ -850,7 +858,6 @@ func TestDefaultsToOmittedThinkingDisplay(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		tt := tt
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			require.Equal(t, tt.want, defaultsToOmittedThinkingDisplay(tt.model))
@@ -899,11 +906,23 @@ func TestStream_RequiresMessageStopBeforeFinish(t *testing.T) {
 	t.Parallel()
 
 	completeTextStream := []string{
-		anthropicSSEEvent("message_start", `{"type":"message_start","message":{"id":"msg_complete","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`),
-		anthropicSSEEvent("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`),
-		anthropicSSEEvent("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hello"}}`),
+		anthropicSSEEvent(
+			"message_start",
+			`{"type":"message_start","message":{"id":"msg_complete","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`,
+		),
+		anthropicSSEEvent(
+			"content_block_start",
+			`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
+		),
+		anthropicSSEEvent(
+			"content_block_delta",
+			`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hello"}}`,
+		),
 		anthropicSSEEvent("content_block_stop", `{"type":"content_block_stop","index":0}`),
-		anthropicSSEEvent("message_delta", `{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":1}}`),
+		anthropicSSEEvent(
+			"message_delta",
+			`{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":1}}`,
+		),
 		anthropicSSEEvent("message_stop", `{"type":"message_stop"}`),
 	}
 
@@ -945,7 +964,10 @@ func TestStream_RequiresMessageStopBeforeFinish(t *testing.T) {
 		{
 			name: "permanent error event is not retried",
 			chunks: []string{
-				anthropicSSEEvent("error", `{"type":"error","error":{"type":"invalid_request_error","message":"bad request"}}`),
+				anthropicSSEEvent(
+					"error",
+					`{"type":"error","error":{"type":"invalid_request_error","message":"bad request"}}`,
+				),
 			},
 			wantErrContain: "bad request",
 		},
@@ -974,6 +996,7 @@ func TestStream_RequiresMessageStopBeforeFinish(t *testing.T) {
 			_ = awaitAnthropicCall(t, calls)
 
 			var finishes, errorParts []fantasy.StreamPart
+
 			for _, part := range parts {
 				switch part.Type {
 				case fantasy.StreamPartTypeFinish:
@@ -986,12 +1009,14 @@ func TestStream_RequiresMessageStopBeforeFinish(t *testing.T) {
 			if tt.wantFinish {
 				require.Len(t, finishes, 1)
 				require.Empty(t, errorParts)
+
 				return
 			}
 
 			require.Empty(t, finishes)
 			require.Len(t, errorParts, 1)
 			require.Error(t, errorParts[0].Error)
+
 			if tt.wantErrContain != "" {
 				require.Contains(t, errorParts[0].Error.Error(), tt.wantErrContain)
 			}
@@ -1002,6 +1027,7 @@ func TestStream_RequiresMessageStopBeforeFinish(t *testing.T) {
 				require.True(t, providerErr.IsRetryable())
 			} else {
 				require.NotErrorIs(t, errorParts[0].Error, io.ErrUnexpectedEOF)
+
 				if providerErr, ok := errors.AsType[*fantasy.ProviderError](errorParts[0].Error); ok {
 					require.False(t, providerErr.IsRetryable())
 					require.NotErrorIs(t, providerErr.Cause, io.ErrUnexpectedEOF)
@@ -1076,10 +1102,13 @@ func anthropicSSEEvent(event, data string) string {
 
 func collectAnthropicStreamParts(stream fantasy.StreamResponse) []fantasy.StreamPart {
 	var parts []fantasy.StreamPart
+
 	stream(func(part fantasy.StreamPart) bool {
 		parts = append(parts, part)
+
 		return true
 	})
+
 	return parts
 }
 
@@ -1106,6 +1135,7 @@ func streamAnthropicParts(t *testing.T, chunks []string, tools ...fantasy.Tool) 
 
 	parts := collectAnthropicStreamParts(stream)
 	_ = awaitAnthropicCall(t, calls)
+
 	return parts
 }
 
@@ -1114,16 +1144,19 @@ func requireReasoningMetadata(t *testing.T, metadata fantasy.ProviderMetadata) *
 
 	reasoning := GetReasoningMetadata(fantasy.ProviderOptions(metadata))
 	require.NotNil(t, reasoning)
+
 	return reasoning
 }
 
 func streamPartsByType(parts []fantasy.StreamPart, typ fantasy.StreamPartType) []fantasy.StreamPart {
 	var matches []fantasy.StreamPart
+
 	for _, part := range parts {
 		if part.Type == typ {
 			matches = append(matches, part)
 		}
 	}
+
 	return matches
 }
 
@@ -1135,6 +1168,7 @@ func awaitAnthropicCall(t *testing.T, calls <-chan anthropicCall) anthropicCall 
 		return call
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for Anthropic request")
+
 		return anthropicCall{}
 	}
 }
@@ -1147,6 +1181,7 @@ func requireWebSearchResultMetadata(t *testing.T, metadata fantasy.ProviderMetad
 	result, ok := providerOption.(*WebSearchResultMetadata)
 	require.True(t, ok, "provider metadata should be *WebSearchResultMetadata")
 	require.NotNil(t, result)
+
 	return result
 }
 
@@ -1492,6 +1527,7 @@ func TestGenerate_WebSearchResponse(t *testing.T) {
 		toolResults []fantasy.ToolResultContent
 		texts       []fantasy.TextContent
 	)
+
 	for _, c := range resp.Content {
 		switch v := c.(type) {
 		case fantasy.ToolCallContent:
@@ -1576,6 +1612,7 @@ func TestGenerate_WebSearchErrorPreservesErrorCode(t *testing.T) {
 		toolResults []fantasy.ToolResultContent
 		texts       []fantasy.TextContent
 	)
+
 	for _, c := range resp.Content {
 		switch v := c.(type) {
 		case fantasy.ToolCallContent:
@@ -1800,6 +1837,7 @@ func TestGenerate_WebSearchToolInRequest(t *testing.T) {
 		require.NoError(t, err)
 
 		var roundTripped fantasy.ProviderDefinedTool
+
 		err = json.Unmarshal(data, &roundTripped)
 		require.NoError(t, err)
 
@@ -1889,6 +1927,7 @@ func TestAnyToInt64(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got, ok := anyToInt64(tt.input)
 			require.Equal(t, tt.wantOK, ok)
+
 			if tt.wantOK {
 				require.Equal(t, tt.want, got)
 			}
@@ -1978,7 +2017,9 @@ func TestStream_WebSearchResponse(t *testing.T) {
 		`data: {"type":"content_block_stop","index":0}` + "\n\n",
 		// Block 1: web_search_tool_result
 		"event: content_block_start\n",
-		`data: {"type":"content_block_start","index":1,"content_block":{"type":"web_search_tool_result","tool_use_id":"srvtoolu_01","content":` + string(webSearchResultContent) + `}}` + "\n\n",
+		`data: {"type":"content_block_start","index":1,"content_block":{"type":"web_search_tool_result","tool_use_id":"srvtoolu_01","content":` + string(
+			webSearchResultContent,
+		) + `}}` + "\n\n",
 		"event: content_block_stop\n",
 		`data: {"type":"content_block_stop","index":1}` + "\n\n",
 		// Block 2: text
@@ -2014,8 +2055,10 @@ func TestStream_WebSearchResponse(t *testing.T) {
 	require.NoError(t, err)
 
 	var parts []fantasy.StreamPart
+
 	stream(func(part fantasy.StreamPart) bool {
 		parts = append(parts, part)
+
 		return true
 	})
 
@@ -2029,6 +2072,7 @@ func TestStream_WebSearchResponse(t *testing.T) {
 		sourceParts     []fantasy.StreamPart
 		textDeltas      []fantasy.StreamPart
 	)
+
 	for _, p := range parts {
 		switch p.Type {
 		case fantasy.StreamPartTypeToolInputStart:
@@ -2113,8 +2157,10 @@ func TestStream_WebSearchErrorPreservesErrorCode(t *testing.T) {
 	require.NoError(t, err)
 
 	var parts []fantasy.StreamPart
+
 	stream(func(part fantasy.StreamPart) bool {
 		parts = append(parts, part)
+
 		return true
 	})
 
@@ -2124,6 +2170,7 @@ func TestStream_WebSearchErrorPreservesErrorCode(t *testing.T) {
 		toolResults []fantasy.StreamPart
 		sourceParts []fantasy.StreamPart
 	)
+
 	for _, p := range parts {
 		switch p.Type {
 		case fantasy.StreamPartTypeToolResult:
@@ -2183,12 +2230,15 @@ func TestGenerate_ToolChoiceNone(t *testing.T) {
 // production toBetaTools code asserts float64.
 func jsonRoundTripTool(t *testing.T, tool fantasy.ExecutableProviderTool) fantasy.ProviderDefinedTool {
 	t.Helper()
+
 	pdt := tool.Definition()
 	data, err := json.Marshal(pdt.Args)
 	require.NoError(t, err)
+
 	var args map[string]any
 	require.NoError(t, json.Unmarshal(data, &args))
 	pdt.Args = args
+
 	return pdt
 }
 
@@ -2197,6 +2247,7 @@ func TestNewComputerUseTool(t *testing.T) {
 
 	t.Run("creates tool with correct ID and name", func(t *testing.T) {
 		t.Parallel()
+
 		tool := NewComputerUseTool(ComputerUseToolOptions{
 			DisplayWidthPx:  1920,
 			DisplayHeightPx: 1080,
@@ -2211,6 +2262,7 @@ func TestNewComputerUseTool(t *testing.T) {
 
 	t.Run("includes optional fields when set", func(t *testing.T) {
 		t.Parallel()
+
 		displayNum := int64(1)
 		enableZoom := true
 		tool := NewComputerUseTool(ComputerUseToolOptions{
@@ -2228,6 +2280,7 @@ func TestNewComputerUseTool(t *testing.T) {
 
 	t.Run("omits optional fields when nil", func(t *testing.T) {
 		t.Parallel()
+
 		tool := NewComputerUseTool(ComputerUseToolOptions{
 			DisplayWidthPx:  1920,
 			DisplayHeightPx: 1080,
@@ -2236,6 +2289,7 @@ func TestNewComputerUseTool(t *testing.T) {
 		_, hasDisplayNum := tool.Args["display_number"]
 		_, hasEnableZoom := tool.Args["enable_zoom"]
 		_, hasCacheControl := tool.Args["cache_control"]
+
 		require.False(t, hasDisplayNum)
 		require.False(t, hasEnableZoom)
 		require.False(t, hasCacheControl)
@@ -2247,6 +2301,7 @@ func TestIsComputerUseTool(t *testing.T) {
 
 	t.Run("returns true for computer use tool", func(t *testing.T) {
 		t.Parallel()
+
 		tool := NewComputerUseTool(ComputerUseToolOptions{
 			DisplayWidthPx:  1920,
 			DisplayHeightPx: 1080,
@@ -2257,6 +2312,7 @@ func TestIsComputerUseTool(t *testing.T) {
 
 	t.Run("returns false for function tool", func(t *testing.T) {
 		t.Parallel()
+
 		tool := fantasy.FunctionTool{
 			Name:        "test",
 			Description: "test tool",
@@ -2266,6 +2322,7 @@ func TestIsComputerUseTool(t *testing.T) {
 
 	t.Run("returns false for other provider defined tool", func(t *testing.T) {
 		t.Parallel()
+
 		tool := fantasy.ProviderDefinedTool{
 			ID:   "other.tool",
 			Name: "other",
@@ -2281,6 +2338,7 @@ func TestNeedsBetaAPI(t *testing.T) {
 
 	t.Run("returns false for empty tools", func(t *testing.T) {
 		t.Parallel()
+
 		_, _, _, betaFlags := lm.toTools(nil, nil, false)
 		require.Empty(t, betaFlags)
 		_, _, _, betaFlags = lm.toTools([]fantasy.Tool{}, nil, false)
@@ -2289,6 +2347,7 @@ func TestNeedsBetaAPI(t *testing.T) {
 
 	t.Run("returns false for only function tools", func(t *testing.T) {
 		t.Parallel()
+
 		tools := []fantasy.Tool{
 			fantasy.FunctionTool{Name: "test"},
 		}
@@ -2324,6 +2383,7 @@ func TestComputerUseToolJSON(t *testing.T) {
 		}, noopComputerRun))
 		data, err := computerUseToolJSON(cuTool)
 		require.NoError(t, err)
+
 		var m map[string]any
 		require.NoError(t, json.Unmarshal(data, &m))
 		require.Equal(t, "computer_20250124", m["type"])
@@ -2334,6 +2394,7 @@ func TestComputerUseToolJSON(t *testing.T) {
 
 	t.Run("builds JSON for version 20251124 with enable_zoom", func(t *testing.T) {
 		t.Parallel()
+
 		enableZoom := true
 		cuTool := jsonRoundTripTool(t, NewComputerUseTool(ComputerUseToolOptions{
 			DisplayWidthPx:  1024,
@@ -2343,6 +2404,7 @@ func TestComputerUseToolJSON(t *testing.T) {
 		}, noopComputerRun))
 		data, err := computerUseToolJSON(cuTool)
 		require.NoError(t, err)
+
 		var m map[string]any
 		require.NoError(t, json.Unmarshal(data, &m))
 		require.Equal(t, "computer_20251124", m["type"])
@@ -2359,6 +2421,7 @@ func TestComputerUseToolJSON(t *testing.T) {
 		}, noopComputerRun)
 		data, err := computerUseToolJSON(cuTool.Definition())
 		require.NoError(t, err)
+
 		var m map[string]any
 		require.NoError(t, json.Unmarshal(data, &m))
 		require.InDelta(t, 1920, m["display_width_px"], 0)
@@ -2366,6 +2429,7 @@ func TestComputerUseToolJSON(t *testing.T) {
 
 	t.Run("returns error when version is missing", func(t *testing.T) {
 		t.Parallel()
+
 		pdt := fantasy.ProviderDefinedTool{
 			ID:   "anthropic.computer",
 			Name: "computer",
@@ -2381,6 +2445,7 @@ func TestComputerUseToolJSON(t *testing.T) {
 
 	t.Run("returns error for unsupported version", func(t *testing.T) {
 		t.Parallel()
+
 		pdt := fantasy.ProviderDefinedTool{
 			ID:   "anthropic.computer",
 			Name: "computer",
@@ -2401,6 +2466,7 @@ func TestParseComputerUseInput_CoordinateValidation(t *testing.T) {
 
 	t.Run("rejects coordinate with 1 element", func(t *testing.T) {
 		t.Parallel()
+
 		_, err := ParseComputerUseInput(`{"action":"left_click","coordinate":[100]}`)
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "coordinate")
@@ -2408,6 +2474,7 @@ func TestParseComputerUseInput_CoordinateValidation(t *testing.T) {
 
 	t.Run("rejects coordinate with 3 elements", func(t *testing.T) {
 		t.Parallel()
+
 		_, err := ParseComputerUseInput(`{"action":"left_click","coordinate":[100,200,300]}`)
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "coordinate")
@@ -2415,6 +2482,7 @@ func TestParseComputerUseInput_CoordinateValidation(t *testing.T) {
 
 	t.Run("rejects start_coordinate with 1 element", func(t *testing.T) {
 		t.Parallel()
+
 		_, err := ParseComputerUseInput(`{"action":"left_click_drag","coordinate":[100,200],"start_coordinate":[50]}`)
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "start_coordinate")
@@ -2422,6 +2490,7 @@ func TestParseComputerUseInput_CoordinateValidation(t *testing.T) {
 
 	t.Run("rejects region with 3 elements", func(t *testing.T) {
 		t.Parallel()
+
 		_, err := ParseComputerUseInput(`{"action":"zoom","region":[10,20,30]}`)
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "region")
@@ -2429,6 +2498,7 @@ func TestParseComputerUseInput_CoordinateValidation(t *testing.T) {
 
 	t.Run("accepts valid coordinate", func(t *testing.T) {
 		t.Parallel()
+
 		result, err := ParseComputerUseInput(`{"action":"left_click","coordinate":[100,200]}`)
 		require.NoError(t, err)
 		require.Equal(t, [2]int64{100, 200}, result.Coordinate)
@@ -2436,6 +2506,7 @@ func TestParseComputerUseInput_CoordinateValidation(t *testing.T) {
 
 	t.Run("accepts absent optional arrays", func(t *testing.T) {
 		t.Parallel()
+
 		result, err := ParseComputerUseInput(`{"action":"screenshot"}`)
 		require.NoError(t, err)
 		require.Equal(t, ActionScreenshot, result.Action)
@@ -2505,6 +2576,7 @@ func TestGenerate_BetaAPI(t *testing.T) {
 		t.Parallel()
 
 		var capturedHeaders http.Header
+
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			capturedHeaders = r.Header.Clone()
 			w.Header().Set("Content-Type", "application/json")
@@ -2539,6 +2611,7 @@ func TestGenerate_BetaAPI(t *testing.T) {
 		t.Parallel()
 
 		var capturedHeaders http.Header
+
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			capturedHeaders = r.Header.Clone()
 			w.Header().Set("Content-Type", "application/json")
@@ -2645,14 +2718,21 @@ func TestStream_RedactedThinkingEmitsStartAndEnd(t *testing.T) {
 	t.Parallel()
 
 	parts := streamAnthropicParts(t, []string{
-		anthropicSSEEvent("message_start", `{"type":"message_start","message":{"id":"msg_redacted","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`),
-		anthropicSSEEvent("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"redacted_thinking","data":"redacted_blob"}}`),
+		anthropicSSEEvent(
+			"message_start",
+			`{"type":"message_start","message":{"id":"msg_redacted","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`,
+		),
+		anthropicSSEEvent(
+			"content_block_start",
+			`{"type":"content_block_start","index":0,"content_block":{"type":"redacted_thinking","data":"redacted_blob"}}`,
+		),
 		anthropicSSEEvent("content_block_stop", `{"type":"content_block_stop","index":0}`),
 		anthropicSSEEvent("message_stop", `{"type":"message_stop"}`),
 	})
 
 	starts := streamPartsByType(parts, fantasy.StreamPartTypeReasoningStart)
 	ends := streamPartsByType(parts, fantasy.StreamPartTypeReasoningEnd)
+
 	require.Len(t, starts, 1)
 	require.Len(t, ends, 1)
 	require.Equal(t, starts[0].ID, ends[0].ID)
@@ -2664,16 +2744,29 @@ func TestStream_ThinkingSignaturePresentOnEnd(t *testing.T) {
 	t.Parallel()
 
 	parts := streamAnthropicParts(t, []string{
-		anthropicSSEEvent("message_start", `{"type":"message_start","message":{"id":"msg_sig","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`),
-		anthropicSSEEvent("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}`),
-		anthropicSSEEvent("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"first thought"}}`),
-		anthropicSSEEvent("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig_123"}}`),
+		anthropicSSEEvent(
+			"message_start",
+			`{"type":"message_start","message":{"id":"msg_sig","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`,
+		),
+		anthropicSSEEvent(
+			"content_block_start",
+			`{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}`,
+		),
+		anthropicSSEEvent(
+			"content_block_delta",
+			`{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"first thought"}}`,
+		),
+		anthropicSSEEvent(
+			"content_block_delta",
+			`{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig_123"}}`,
+		),
 		anthropicSSEEvent("content_block_stop", `{"type":"content_block_stop","index":0}`),
 		anthropicSSEEvent("message_stop", `{"type":"message_stop"}`),
 	})
 
 	deltas := streamPartsByType(parts, fantasy.StreamPartTypeReasoningDelta)
 	ends := streamPartsByType(parts, fantasy.StreamPartTypeReasoningEnd)
+
 	require.Len(t, deltas, 2)
 	require.Equal(t, "first thought", deltas[0].Delta)
 	require.Equal(t, "sig_123", requireReasoningMetadata(t, deltas[1].ProviderMetadata).Signature)
@@ -2685,23 +2778,39 @@ func TestStream_NilMetadataDeltaDoesNotEraseSignatureOnEnd(t *testing.T) {
 	t.Parallel()
 
 	parts := streamAnthropicParts(t, []string{
-		anthropicSSEEvent("message_start", `{"type":"message_start","message":{"id":"msg_sig_tail","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`),
-		anthropicSSEEvent("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}`),
-		anthropicSSEEvent("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"first"}}`),
-		anthropicSSEEvent("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig_tail"}}`),
-		anthropicSSEEvent("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"second"}}`),
+		anthropicSSEEvent(
+			"message_start",
+			`{"type":"message_start","message":{"id":"msg_sig_tail","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`,
+		),
+		anthropicSSEEvent(
+			"content_block_start",
+			`{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}`,
+		),
+		anthropicSSEEvent(
+			"content_block_delta",
+			`{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"first"}}`,
+		),
+		anthropicSSEEvent(
+			"content_block_delta",
+			`{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig_tail"}}`,
+		),
+		anthropicSSEEvent(
+			"content_block_delta",
+			`{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"second"}}`,
+		),
 		anthropicSSEEvent("content_block_stop", `{"type":"content_block_stop","index":0}`),
 		anthropicSSEEvent("message_stop", `{"type":"message_stop"}`),
 	})
 
 	deltas := streamPartsByType(parts, fantasy.StreamPartTypeReasoningDelta)
 	ends := streamPartsByType(parts, fantasy.StreamPartTypeReasoningEnd)
+
 	require.Len(t, deltas, 3)
 	require.Equal(t, "first", deltas[0].Delta)
-	require.Len(t, deltas[0].ProviderMetadata, 0)
+	require.Empty(t, deltas[0].ProviderMetadata)
 	require.Equal(t, "sig_tail", requireReasoningMetadata(t, deltas[1].ProviderMetadata).Signature)
 	require.Equal(t, "second", deltas[2].Delta)
-	require.Len(t, deltas[2].ProviderMetadata, 0)
+	require.Empty(t, deltas[2].ProviderMetadata)
 	require.Len(t, ends, 1)
 	require.Equal(t, "sig_tail", requireReasoningMetadata(t, ends[0].ProviderMetadata).Signature)
 }
@@ -2710,22 +2819,43 @@ func TestStream_InterleavedThinkingAndRedactedThinking(t *testing.T) {
 	t.Parallel()
 
 	parts := streamAnthropicParts(t, []string{
-		anthropicSSEEvent("message_start", `{"type":"message_start","message":{"id":"msg_interleaved","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`),
-		anthropicSSEEvent("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"redacted_thinking","data":"redacted_0"}}`),
+		anthropicSSEEvent(
+			"message_start",
+			`{"type":"message_start","message":{"id":"msg_interleaved","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`,
+		),
+		anthropicSSEEvent(
+			"content_block_start",
+			`{"type":"content_block_start","index":0,"content_block":{"type":"redacted_thinking","data":"redacted_0"}}`,
+		),
 		anthropicSSEEvent("content_block_stop", `{"type":"content_block_stop","index":0}`),
-		anthropicSSEEvent("content_block_start", `{"type":"content_block_start","index":1,"content_block":{"type":"thinking","thinking":""}}`),
-		anthropicSSEEvent("content_block_delta", `{"type":"content_block_delta","index":1,"delta":{"type":"thinking_delta","thinking":"reasoning_1"}}`),
-		anthropicSSEEvent("content_block_delta", `{"type":"content_block_delta","index":1,"delta":{"type":"signature_delta","signature":"sig_1"}}`),
+		anthropicSSEEvent(
+			"content_block_start",
+			`{"type":"content_block_start","index":1,"content_block":{"type":"thinking","thinking":""}}`,
+		),
+		anthropicSSEEvent(
+			"content_block_delta",
+			`{"type":"content_block_delta","index":1,"delta":{"type":"thinking_delta","thinking":"reasoning_1"}}`,
+		),
+		anthropicSSEEvent(
+			"content_block_delta",
+			`{"type":"content_block_delta","index":1,"delta":{"type":"signature_delta","signature":"sig_1"}}`,
+		),
 		anthropicSSEEvent("content_block_stop", `{"type":"content_block_stop","index":1}`),
-		anthropicSSEEvent("content_block_start", `{"type":"content_block_start","index":2,"content_block":{"type":"redacted_thinking","data":"redacted_2"}}`),
+		anthropicSSEEvent(
+			"content_block_start",
+			`{"type":"content_block_start","index":2,"content_block":{"type":"redacted_thinking","data":"redacted_2"}}`,
+		),
 		anthropicSSEEvent("content_block_stop", `{"type":"content_block_stop","index":2}`),
 		anthropicSSEEvent("message_stop", `{"type":"message_stop"}`),
 	})
 
 	var reasoningParts []fantasy.StreamPart
+
 	for _, part := range parts {
 		switch part.Type {
-		case fantasy.StreamPartTypeReasoningStart, fantasy.StreamPartTypeReasoningDelta, fantasy.StreamPartTypeReasoningEnd:
+		case fantasy.StreamPartTypeReasoningStart,
+			fantasy.StreamPartTypeReasoningDelta,
+			fantasy.StreamPartTypeReasoningEnd:
 			reasoningParts = append(reasoningParts, part)
 		}
 	}
@@ -2741,7 +2871,7 @@ func TestStream_InterleavedThinkingAndRedactedThinking(t *testing.T) {
 
 	require.Equal(t, fantasy.StreamPartTypeReasoningStart, reasoningParts[2].Type)
 	require.Equal(t, "1", reasoningParts[2].ID)
-	require.Len(t, reasoningParts[2].ProviderMetadata, 0)
+	require.Empty(t, reasoningParts[2].ProviderMetadata)
 
 	require.Equal(t, fantasy.StreamPartTypeReasoningDelta, reasoningParts[3].Type)
 	require.Equal(t, "reasoning_1", reasoningParts[3].Delta)
@@ -2768,11 +2898,13 @@ func TestStream_BetaAPI(t *testing.T) {
 		t.Parallel()
 
 		var capturedHeaders http.Header
+
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			capturedHeaders = r.Header.Clone()
 			w.Header().Set("Content-Type", "text/event-stream")
 			w.Header().Set("Cache-Control", "no-cache")
 			w.WriteHeader(http.StatusOK)
+
 			chunks := []string{
 				"event: message_start\n",
 				"data: {\"type\":\"message_start\",\"message\":{}}\n\n",
@@ -2818,11 +2950,13 @@ func TestStream_BetaAPI(t *testing.T) {
 		t.Parallel()
 
 		var capturedHeaders http.Header
+
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			capturedHeaders = r.Header.Clone()
 			w.Header().Set("Content-Type", "text/event-stream")
 			w.Header().Set("Cache-Control", "no-cache")
 			w.WriteHeader(http.StatusOK)
+
 			chunks := []string{
 				"event: message_start\n",
 				"data: {\"type\":\"message_start\",\"message\":{}}\n\n",
@@ -2879,6 +3013,7 @@ func TestGenerate_ComputerUseTool(t *testing.T) {
 		input map[string]any
 		want  ComputerUseInput
 	}
+
 	steps := []actionStep{
 		{
 			input: map[string]any{"action": "screenshot"},
@@ -2920,12 +3055,14 @@ func TestGenerate_ComputerUseTool(t *testing.T) {
 		requestIdx  int
 		betaHeaders []string
 	)
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		betaHeaders = append(betaHeaders, r.Header.Get("Anthropic-Beta"))
 		idx := requestIdx
 		requestIdx++
 
 		w.Header().Set("Content-Type", "application/json")
+
 		if idx < len(steps) {
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"id":    fmt.Sprintf("msg_%02d", idx),
@@ -2941,8 +3078,10 @@ func TestGenerate_ComputerUseTool(t *testing.T) {
 				"stop_reason": "tool_use",
 				"usage":       map[string]any{"input_tokens": 10, "output_tokens": 5},
 			})
+
 			return
 		}
+
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"id":    "msg_final",
 			"type":  "message",
@@ -2973,6 +3112,7 @@ func TestGenerate_ComputerUseTool(t *testing.T) {
 	}, noopComputerRun)
 
 	var got []ComputerUseInput
+
 	prompt := testPrompt()
 	fakePNG := []byte("fake-screenshot-png")
 
@@ -2986,6 +3126,7 @@ func TestGenerate_ComputerUseTool(t *testing.T) {
 		if resp.FinishReason != fantasy.FinishReasonToolCalls {
 			require.Equal(t, fantasy.FinishReasonStop, resp.FinishReason)
 			require.Contains(t, resp.Content.Text(), "Done")
+
 			break
 		}
 
@@ -2995,6 +3136,7 @@ func TestGenerate_ComputerUseTool(t *testing.T) {
 
 		parsed, err := ParseComputerUseInput(toolCalls[0].Input)
 		require.NoError(t, err, "turn %d", turn)
+
 		got = append(got, parsed)
 
 		// Build the next prompt: append the assistant tool-call turn
@@ -3024,6 +3166,7 @@ func TestGenerate_ComputerUseTool(t *testing.T) {
 
 	// Every scripted action was received and parsed correctly.
 	require.Len(t, got, len(steps))
+
 	for i, step := range steps {
 		require.Equal(t, step.want.Action, got[i].Action, "step %d", i)
 		require.Equal(t, step.want.Coordinate, got[i].Coordinate, "step %d", i)
@@ -3034,6 +3177,7 @@ func TestGenerate_ComputerUseTool(t *testing.T) {
 
 	// Beta header was sent on every request.
 	require.Len(t, betaHeaders, len(steps)+1)
+
 	for i, h := range betaHeaders {
 		require.Contains(t, h, "computer-use-2025-01-24", "request %d", i)
 	}
@@ -3049,6 +3193,7 @@ func TestStream_ComputerUseTool(t *testing.T) {
 		input      map[string]any
 		wantAction ComputerAction
 	}
+
 	steps := []streamStep{
 		{input: map[string]any{"action": "screenshot"}, wantAction: ActionScreenshot},
 		{input: map[string]any{"action": "left_click", "coordinate": []any{150, 250}}, wantAction: ActionLeftClick},
@@ -3065,6 +3210,7 @@ func TestStream_ComputerUseTool(t *testing.T) {
 	streamToolUseChunks := func(id string, input map[string]any) []string {
 		inputJSON, _ := json.Marshal(input)
 		escaped := strings.ReplaceAll(string(inputJSON), `"`, `\"`)
+
 		return []string{
 			"event: message_start\n",
 			`data: {"type":"message_start","message":{"id":"` + id + `","type":"message","role":"assistant","content":[],"model":"claude-sonnet-4-20250514","stop_reason":null,"usage":{"input_tokens":10,"output_tokens":0}}}` + "\n\n",
@@ -3116,6 +3262,7 @@ func TestStream_ComputerUseTool(t *testing.T) {
 		} else {
 			chunks = streamTextChunks()
 		}
+
 		for _, chunk := range chunks {
 			_, _ = fmt.Fprint(w, chunk)
 			if f, ok := w.(http.Flusher); ok {
@@ -3138,6 +3285,7 @@ func TestStream_ComputerUseTool(t *testing.T) {
 	}, noopComputerRun)
 
 	var gotActions []ComputerAction
+
 	prompt := testPrompt()
 	fakePNG := []byte("fake-screenshot-png")
 
@@ -3155,6 +3303,7 @@ func TestStream_ComputerUseTool(t *testing.T) {
 			finishReason  fantasy.FinishReason
 			gotText       string
 		)
+
 		stream(func(part fantasy.StreamPart) bool {
 			switch part.Type {
 			case fantasy.StreamPartTypeToolCall:
@@ -3166,11 +3315,13 @@ func TestStream_ComputerUseTool(t *testing.T) {
 			case fantasy.StreamPartTypeTextDelta:
 				gotText += part.Delta
 			}
+
 			return true
 		})
 
 		if finishReason != fantasy.FinishReasonToolCalls {
 			require.Contains(t, gotText, "All done")
+
 			break
 		}
 
@@ -3178,6 +3329,7 @@ func TestStream_ComputerUseTool(t *testing.T) {
 
 		parsed, err := ParseComputerUseInput(toolCallInput)
 		require.NoError(t, err, "turn %d", turn)
+
 		gotActions = append(gotActions, parsed.Action)
 
 		prompt = append(
@@ -3204,11 +3356,13 @@ func TestStream_ComputerUseTool(t *testing.T) {
 	}
 
 	require.Len(t, gotActions, len(steps))
+
 	for i, step := range steps {
 		require.Equal(t, step.wantAction, gotActions[i], "step %d", i)
 	}
 
 	require.Len(t, betaHeaders, len(steps)+1)
+
 	for i, h := range betaHeaders {
 		require.Contains(t, h, "computer-use-2025-01-24", "request %d", i)
 	}
@@ -3239,18 +3393,23 @@ func TestStream_TruncatedWithoutStopReason(t *testing.T) {
 	require.NoError(t, err)
 
 	var parts []fantasy.StreamPart
+
 	stream(func(part fantasy.StreamPart) bool {
 		parts = append(parts, part)
+
 		return true
 	})
 
 	var errPart *fantasy.StreamPart
+
 	for i, part := range parts {
 		if part.Type == fantasy.StreamPartTypeError {
 			errPart = &parts[i]
 		}
+
 		require.NotEqual(t, fantasy.StreamPartTypeFinish, part.Type)
 	}
+
 	require.NotNil(t, errPart)
 
 	var providerErr *fantasy.ProviderError
@@ -3289,14 +3448,26 @@ func TestStream_ForwardsKeepalivesDuringSilence(t *testing.T) {
 	t.Parallel()
 
 	chunks := []string{
-		anthropicSSEEvent("message_start", `{"type":"message_start","message":{"id":"msg_ping","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`),
-		anthropicSSEEvent("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`),
+		anthropicSSEEvent(
+			"message_start",
+			`{"type":"message_start","message":{"id":"msg_ping","type":"message","role":"assistant","model":"claude-sonnet-4-20250514","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`,
+		),
+		anthropicSSEEvent(
+			"content_block_start",
+			`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
+		),
 		// The quiet stretch: the model is working, the server is pinging.
 		anthropicSSEEvent("ping", `{"type":"ping"}`),
 		anthropicSSEEvent("ping", `{"type":"ping"}`),
-		anthropicSSEEvent("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hello"}}`),
+		anthropicSSEEvent(
+			"content_block_delta",
+			`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hello"}}`,
+		),
 		anthropicSSEEvent("content_block_stop", `{"type":"content_block_stop","index":0}`),
-		anthropicSSEEvent("message_delta", `{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":1}}`),
+		anthropicSSEEvent(
+			"message_delta",
+			`{"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":1}}`,
+		),
 		anthropicSSEEvent("message_stop", `{"type":"message_stop"}`),
 	}
 
@@ -3311,8 +3482,11 @@ func TestStream_ForwardsKeepalivesDuringSilence(t *testing.T) {
 	stream, err := model.Stream(context.Background(), fantasy.Call{Prompt: testPrompt()})
 	require.NoError(t, err)
 
-	var types []fantasy.StreamPartType
-	var keepalives int
+	var (
+		types      []fantasy.StreamPartType
+		keepalives int
+	)
+
 	for part := range stream {
 		types = append(types, part.Type)
 		if part.Type == fantasy.StreamPartTypeKeepalive {

@@ -18,5 +18,6 @@ func ParseOptions[T any](options map[string]any, m *T) error {
 	if err != nil {
 		return err
 	}
+
 	return decoder.Decode(options)
 }

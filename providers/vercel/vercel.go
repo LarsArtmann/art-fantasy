@@ -58,6 +58,7 @@ func New(opts ...Option) (fantasy.Provider, error) {
 		openai.WithLanguageModelOptions(providerOptions.languageModelOptions...),
 		openai.WithObjectMode(objectMode),
 	)
+
 	return openai.New(providerOptions.openaiOptions...)
 }
 

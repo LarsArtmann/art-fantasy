@@ -39,6 +39,7 @@ func run() error {
 	// Clean up when done.
 	defer func() {
 		fmt.Println("\nUnloading Kronk")
+
 		if err := provider.Close(context.Background()); err != nil {
 			fmt.Printf("failed to close provider: %v\n", err)
 		}
@@ -64,6 +65,7 @@ func run() error {
 		if input.Location == "Silver Lake, Los Angeles" {
 			return fantasy.NewTextResponse("Cute dogs are everywhere!"), nil
 		}
+
 		return fantasy.NewTextResponse("No cute dogs found."), nil
 	}
 
@@ -92,10 +94,12 @@ func run() error {
 
 	// Put that agent to work!
 	const prompt = "Find all the cute dogs in Silver Lake, Los Angeles. Use the cute dog tool."
+
 	result, err := agent.Generate(ctx, fantasy.AgentCall{Prompt: prompt})
 	if err != nil {
 		return fmt.Errorf("agent generate failed: %w", err)
 	}
+
 	fmt.Println(result.Response.Content.Text())
 	fmt.Printf("\nUsage: %s\n", result.TotalUsage)
 

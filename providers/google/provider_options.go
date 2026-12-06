@@ -2,7 +2,7 @@
 package google
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 
 	"charm.land/fantasy"
 )
@@ -20,6 +20,7 @@ func init() {
 		if err := json.Unmarshal(data, &v); err != nil {
 			return nil, err
 		}
+
 		return &v, nil
 	})
 	fantasy.RegisterProviderType(TypeReasoningMetadata, func(data []byte) (fantasy.ProviderOptionsData, error) {
@@ -27,6 +28,7 @@ func init() {
 		if err := json.Unmarshal(data, &v); err != nil {
 			return nil, err
 		}
+
 		return &v, nil
 	})
 }
@@ -63,17 +65,21 @@ func (m *ReasoningMetadata) Options() {}
 // MarshalJSON implements custom JSON marshaling with type info for ReasoningMetadata.
 func (m ReasoningMetadata) MarshalJSON() ([]byte, error) {
 	type plain ReasoningMetadata
+
 	return fantasy.MarshalProviderType(TypeReasoningMetadata, plain(m))
 }
 
 // UnmarshalJSON implements custom JSON unmarshaling with type info for ReasoningMetadata.
 func (m *ReasoningMetadata) UnmarshalJSON(data []byte) error {
 	type plain ReasoningMetadata
+
 	var p plain
 	if err := fantasy.UnmarshalProviderType(data, &p); err != nil {
 		return err
 	}
+
 	*m = ReasoningMetadata(p)
+
 	return nil
 }
 
@@ -122,17 +128,21 @@ func (o *ProviderOptions) Options() {}
 // MarshalJSON implements custom JSON marshaling with type info for ProviderOptions.
 func (o ProviderOptions) MarshalJSON() ([]byte, error) {
 	type plain ProviderOptions
+
 	return fantasy.MarshalProviderType(TypeProviderOptions, plain(o))
 }
 
 // UnmarshalJSON implements custom JSON unmarshaling with type info for ProviderOptions.
 func (o *ProviderOptions) UnmarshalJSON(data []byte) error {
 	type plain ProviderOptions
+
 	var p plain
 	if err := fantasy.UnmarshalProviderType(data, &p); err != nil {
 		return err
 	}
+
 	*o = ProviderOptions(p)
+
 	return nil
 }
 
@@ -142,5 +152,6 @@ func ParseOptions(data map[string]any) (*ProviderOptions, error) {
 	if err := fantasy.ParseOptions(data, &options); err != nil {
 		return nil, err
 	}
+
 	return &options, nil
 }

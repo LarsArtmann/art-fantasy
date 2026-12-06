@@ -164,6 +164,7 @@ func TestMessageJSONSerialization(t *testing.T) {
 
 			// Unmarshal back
 			var decoded Message
+
 			err = json.Unmarshal(data, &decoded)
 			if err != nil {
 				t.Fatalf("failed to unmarshal message: %v", err)
@@ -186,6 +187,7 @@ func TestMessageJSONSerialization(t *testing.T) {
 
 				if original.GetType() != decodedPart.GetType() {
 					t.Errorf("content[%d] type mismatch: got %v, want %v", i, decodedPart.GetType(), original.GetType())
+
 					continue
 				}
 
@@ -199,6 +201,7 @@ func compareMessagePart(t *testing.T, index int, original, decoded MessagePart) 
 	switch original.GetType() {
 	case ContentTypeText:
 		orig := original.(TextPart)
+
 		dec := decoded.(TextPart)
 		if orig.Text != dec.Text {
 			t.Errorf("content[%d] text mismatch: got %q, want %q", index, dec.Text, orig.Text)
@@ -206,6 +209,7 @@ func compareMessagePart(t *testing.T, index int, original, decoded MessagePart) 
 
 	case ContentTypeReasoning:
 		orig := original.(ReasoningPart)
+
 		dec := decoded.(ReasoningPart)
 		if orig.Text != dec.Text {
 			t.Errorf("content[%d] reasoning text mismatch: got %q, want %q", index, dec.Text, orig.Text)
@@ -213,55 +217,87 @@ func compareMessagePart(t *testing.T, index int, original, decoded MessagePart) 
 
 	case ContentTypeFile:
 		orig := original.(FilePart)
+
 		dec := decoded.(FilePart)
 		if orig.Filename != dec.Filename {
 			t.Errorf("content[%d] filename mismatch: got %q, want %q", index, dec.Filename, orig.Filename)
 		}
+
 		if orig.MediaType != dec.MediaType {
 			t.Errorf("content[%d] media type mismatch: got %q, want %q", index, dec.MediaType, orig.MediaType)
 		}
+
 		if !reflect.DeepEqual(orig.Data, dec.Data) {
 			t.Errorf("content[%d] file data mismatch", index)
 		}
 
 	case ContentTypeToolCall:
 		orig := original.(ToolCallPart)
+
 		dec := decoded.(ToolCallPart)
 		if orig.ToolCallID != dec.ToolCallID {
 			t.Errorf("content[%d] tool call id mismatch: got %q, want %q", index, dec.ToolCallID, orig.ToolCallID)
 		}
+
 		if orig.ToolName != dec.ToolName {
 			t.Errorf("content[%d] tool name mismatch: got %q, want %q", index, dec.ToolName, orig.ToolName)
 		}
+
 		if orig.Input != dec.Input {
 			t.Errorf("content[%d] tool input mismatch: got %q, want %q", index, dec.Input, orig.Input)
 		}
+
 		if orig.ProviderExecuted != dec.ProviderExecuted {
-			t.Errorf("content[%d] provider executed mismatch: got %v, want %v", index, dec.ProviderExecuted, orig.ProviderExecuted)
+			t.Errorf(
+				"content[%d] provider executed mismatch: got %v, want %v",
+				index,
+				dec.ProviderExecuted,
+				orig.ProviderExecuted,
+			)
 		}
 
 	case ContentTypeToolResult:
 		orig := original.(ToolResultPart)
+
 		dec := decoded.(ToolResultPart)
 		if orig.ToolCallID != dec.ToolCallID {
-			t.Errorf("content[%d] tool result call id mismatch: got %q, want %q", index, dec.ToolCallID, orig.ToolCallID)
+			t.Errorf(
+				"content[%d] tool result call id mismatch: got %q, want %q",
+				index,
+				dec.ToolCallID,
+				orig.ToolCallID,
+			)
 		}
+
 		if orig.ClientMetadata != dec.ClientMetadata {
-			t.Errorf("content[%d] tool result client metadata mismatch: got %q, want %q", index, dec.ClientMetadata, orig.ClientMetadata)
+			t.Errorf(
+				"content[%d] tool result client metadata mismatch: got %q, want %q",
+				index,
+				dec.ClientMetadata,
+				orig.ClientMetadata,
+			)
 		}
+
 		compareToolResultOutput(t, index, orig.Output, dec.Output)
 	}
 }
 
 func compareToolResultOutput(t *testing.T, index int, original, decoded ToolResultOutputContent) {
 	if original.GetType() != decoded.GetType() {
-		t.Errorf("content[%d] tool result output type mismatch: got %v, want %v", index, decoded.GetType(), original.GetType())
+		t.Errorf(
+			"content[%d] tool result output type mismatch: got %v, want %v",
+			index,
+			decoded.GetType(),
+			original.GetType(),
+		)
+
 		return
 	}
 
 	switch original.GetType() {
 	case ToolResultContentTypeText:
 		orig := original.(ToolResultOutputContentText)
+
 		dec := decoded.(ToolResultOutputContentText)
 		if orig.Text != dec.Text {
 			t.Errorf("content[%d] tool result text mismatch: got %q, want %q", index, dec.Text, orig.Text)
@@ -269,19 +305,32 @@ func compareToolResultOutput(t *testing.T, index int, original, decoded ToolResu
 
 	case ToolResultContentTypeError:
 		orig := original.(ToolResultOutputContentError)
+
 		dec := decoded.(ToolResultOutputContentError)
 		if orig.Error.Error() != dec.Error.Error() {
-			t.Errorf("content[%d] tool result error mismatch: got %q, want %q", index, dec.Error.Error(), orig.Error.Error())
+			t.Errorf(
+				"content[%d] tool result error mismatch: got %q, want %q",
+				index,
+				dec.Error.Error(),
+				orig.Error.Error(),
+			)
 		}
 
 	case ToolResultContentTypeMedia:
 		orig := original.(ToolResultOutputContentMedia)
+
 		dec := decoded.(ToolResultOutputContentMedia)
 		if orig.Data != dec.Data {
 			t.Errorf("content[%d] tool result media data mismatch", index)
 		}
+
 		if orig.MediaType != dec.MediaType {
-			t.Errorf("content[%d] tool result media type mismatch: got %q, want %q", index, dec.MediaType, orig.MediaType)
+			t.Errorf(
+				"content[%d] tool result media type mismatch: got %q, want %q",
+				index,
+				dec.MediaType,
+				orig.MediaType,
+			)
 		}
 	}
 }
@@ -465,6 +514,7 @@ func TestEdgeCases(t *testing.T) {
 		}
 
 		toolResult := decoded.Content[0].(ToolResultPart)
+
 		errorOutput := toolResult.Output.(ToolResultOutputContentError)
 		if errorOutput.Error != nil {
 			t.Errorf("expected nil error, got %v", errorOutput.Error)
@@ -538,6 +588,7 @@ func TestInvalidJSONHandling(t *testing.T) {
 		}`
 
 		var msg Message
+
 		err := json.Unmarshal([]byte(invalidJSON), &msg)
 		if err == nil {
 			t.Error("expected error for unknown message part type, got nil")
@@ -564,6 +615,7 @@ func TestInvalidJSONHandling(t *testing.T) {
 		}`
 
 		var msg Message
+
 		err := json.Unmarshal([]byte(invalidJSON), &msg)
 		if err == nil {
 			t.Error("expected error for unknown tool result output type, got nil")
@@ -574,6 +626,7 @@ func TestInvalidJSONHandling(t *testing.T) {
 		invalidJSON := `{"role": "user", "content": [`
 
 		var msg Message
+
 		err := json.Unmarshal([]byte(invalidJSON), &msg)
 		if err == nil {
 			t.Error("expected error for malformed JSON, got nil")
@@ -581,7 +634,7 @@ func TestInvalidJSONHandling(t *testing.T) {
 	})
 }
 
-// Mock provider data for testing provider options
+// Mock provider data for testing provider options.
 type mockProviderData struct {
 	Key string `json:"key"`
 }
@@ -606,7 +659,9 @@ func (m *mockProviderData) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &aux); err != nil {
 		return err
 	}
+
 	*m = aux.mockProviderData
+
 	return nil
 }
 
@@ -684,6 +739,7 @@ func TestStreamPartErrorSerialization(t *testing.T) {
 
 		// Unmarshal back
 		var decoded StreamPart
+
 		err = json.Unmarshal(data, &decoded)
 		if err != nil {
 			t.Fatalf("failed to unmarshal stream part: %v", err)
@@ -733,6 +789,7 @@ func TestStreamPartErrorSerialization(t *testing.T) {
 		}`
 
 		var streamPart StreamPart
+
 		err := json.Unmarshal([]byte(jsonData), &streamPart)
 		if err != nil {
 			t.Fatalf("failed to unmarshal stream part: %v", err)

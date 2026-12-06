@@ -14,8 +14,10 @@ import (
 
 func mustChunk(t *testing.T, raw string) openaisdk.ChatCompletionChunk {
 	t.Helper()
+
 	var chunk openaisdk.ChatCompletionChunk
 	require.NoError(t, json.Unmarshal([]byte(raw), &chunk))
+
 	return chunk
 }
 
@@ -26,9 +28,11 @@ func openReasoningCtx(format string) map[string]any {
 	if strings.HasPrefix(format, "openai-responses") || strings.HasPrefix(format, "xai-responses") {
 		state.metadata = &openai.ResponsesReasoningMetadata{}
 	}
+
 	if strings.HasPrefix(format, "google-gemini") {
 		state.googleMetadata = &google.ReasoningMetadata{}
 	}
+
 	return map[string]any{reasoningStartedCtx: state}
 }
 
@@ -121,9 +125,12 @@ func TestLanguageModelStreamExtra_ClosesReasoningOnFinish(t *testing.T) {
 			t.Parallel()
 
 			ctx := openReasoningCtx(tt.format)
+
 			var parts []fantasy.StreamPart
+
 			yield := func(part fantasy.StreamPart) bool {
 				parts = append(parts, part)
+
 				return true
 			}
 
@@ -131,6 +138,7 @@ func TestLanguageModelStreamExtra_ClosesReasoningOnFinish(t *testing.T) {
 			require.True(t, shouldContinue)
 
 			var ends, deltas int
+
 			for _, part := range parts {
 				switch part.Type {
 				case fantasy.StreamPartTypeReasoningEnd:
@@ -147,6 +155,7 @@ func TestLanguageModelStreamExtra_ClosesReasoningOnFinish(t *testing.T) {
 				require.Equal(t, 0, ends, "block must stay open, parts: %+v", parts)
 				require.NotNil(t, extractReasoningContext(updated))
 			}
+
 			if tt.wantDelta {
 				require.Equal(t, 1, deltas, "the batched reasoning delta must not be lost, parts: %+v", parts)
 				require.Equal(t, fantasy.StreamPartTypeReasoningDelta, parts[0].Type,

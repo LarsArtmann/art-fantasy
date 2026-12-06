@@ -15,6 +15,7 @@ All six open PRs pass every CI check (lint, build ×3, govulncheck, triage): #41
 The git checkout `/home/lars/forks/art-fantasy` was re-cloned from upstream (reflog shows only clone + rebase onto 28d60cb). This destroyed the prior session's uncommitted files: the AGENTS.md workflow bullets and `docs/status/2026-10-24_12-33_six-prs-rebased-all-green.md` (including its 45-item backlog — only the top ~10 items were reconstructable from the session summary). The jj clone `/home/lars/forks/fantasy` survived fully intact (all bookmarks verified at their post-rebase commits; drafts present).
 
 **New durability layout (implemented):**
+
 - Canonical fork memory: `/home/lars/forks/fantasy/AGENTS.md` (local section, lives in `@`, never pushed).
 - Canonical backlog: `/home/lars/forks/fantasy/TODO_LIST.md` (docs-health HARVEST output).
 - `art-fantasy/AGENTS.md` carries a rebuilt copy + pointer; it must be assumed volatile.

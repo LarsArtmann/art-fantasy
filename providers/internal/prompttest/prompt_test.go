@@ -14,7 +14,7 @@ import (
 // corpus. One file per case holds all four providers, so a divergence between
 // them is a difference between adjacent keys in the same file.
 //
-// Regenerate with: go test ./providers/internal/prompttest -update
+// Regenerate with: go test ./providers/internal/prompttest -update.
 func TestPrompt(t *testing.T) {
 	t.Parallel()
 

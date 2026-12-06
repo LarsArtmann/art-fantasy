@@ -38,6 +38,7 @@ func init() {
 		if err := json.Unmarshal(data, &v); err != nil {
 			return nil, err
 		}
+
 		return &v, nil
 	})
 	fantasy.RegisterProviderType(TypeProviderMetadata, func(data []byte) (fantasy.ProviderOptionsData, error) {
@@ -45,6 +46,7 @@ func init() {
 		if err := json.Unmarshal(data, &v); err != nil {
 			return nil, err
 		}
+
 		return &v, nil
 	})
 }
@@ -89,17 +91,21 @@ func (*ProviderMetadata) Options() {}
 // MarshalJSON implements custom JSON marshaling with type info for ProviderMetadata.
 func (m ProviderMetadata) MarshalJSON() ([]byte, error) {
 	type plain ProviderMetadata
+
 	return fantasy.MarshalProviderType(TypeProviderMetadata, plain(m))
 }
 
 // UnmarshalJSON implements custom JSON unmarshaling with type info for ProviderMetadata.
 func (m *ProviderMetadata) UnmarshalJSON(data []byte) error {
 	type plain ProviderMetadata
+
 	var p plain
 	if err := fantasy.UnmarshalProviderType(data, &p); err != nil {
 		return err
 	}
+
 	*m = ProviderMetadata(p)
+
 	return nil
 }
 
@@ -162,17 +168,21 @@ func (*ProviderOptions) Options() {}
 // MarshalJSON implements custom JSON marshaling with type info for ProviderOptions.
 func (o ProviderOptions) MarshalJSON() ([]byte, error) {
 	type plain ProviderOptions
+
 	return fantasy.MarshalProviderType(TypeProviderOptions, plain(o))
 }
 
 // UnmarshalJSON implements custom JSON unmarshaling with type info for ProviderOptions.
 func (o *ProviderOptions) UnmarshalJSON(data []byte) error {
 	type plain ProviderOptions
+
 	var p plain
 	if err := fantasy.UnmarshalProviderType(data, &p); err != nil {
 		return err
 	}
+
 	*o = ProviderOptions(p)
+
 	return nil
 }
 
@@ -214,5 +224,6 @@ func ParseOptions(data map[string]any) (*ProviderOptions, error) {
 	if err := fantasy.ParseOptions(data, &options); err != nil {
 		return nil, err
 	}
+
 	return &options, nil
 }

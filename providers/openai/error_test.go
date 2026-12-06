@@ -26,7 +26,6 @@ func TestToProviderErr_WrapsUnexpectedEOF(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -36,9 +35,11 @@ func TestToProviderErr_WrapsUnexpectedEOF(t *testing.T) {
 			if !ok {
 				t.Fatalf("toProviderErr did not wrap %v as *fantasy.ProviderError (got %T)", tc.err, got)
 			}
+
 			if !errors.Is(providerErr.Cause, io.ErrUnexpectedEOF) {
 				t.Errorf("ProviderError.Cause = %v, want chain containing io.ErrUnexpectedEOF", providerErr.Cause)
 			}
+
 			if !providerErr.IsRetryable() {
 				t.Error("wrapped io.ErrUnexpectedEOF must be retryable so retry.go engages")
 			}
@@ -50,8 +51,9 @@ func TestToProviderErr_PassesThroughUnrelatedErrors(t *testing.T) {
 	t.Parallel()
 
 	err := errors.New("something unrelated")
+
 	got := toProviderErr(err)
-	if got != err {
+	if !errors.Is(got, err) {
 		t.Errorf("toProviderErr mutated unrelated error: got %v, want %v", got, err)
 	}
 }
@@ -73,7 +75,9 @@ func TestToProviderErr_StreamErrorServerErrorIsRetryable(t *testing.T) {
 	streamErr := &ssestream.StreamError{
 		Message: `received error while streaming: {"message":"Streaming response failed","type":"server_error","param":null,"code":"server_error"}`,
 		Event: ssestream.Event{
-			Data: []byte(`{"error":{"message":"Streaming response failed","type":"server_error","param":null,"code":"server_error"}}`),
+			Data: []byte(
+				`{"error":{"message":"Streaming response failed","type":"server_error","param":null,"code":"server_error"}}`,
+			),
 		},
 	}
 
@@ -83,18 +87,23 @@ func TestToProviderErr_StreamErrorServerErrorIsRetryable(t *testing.T) {
 	if !ok {
 		t.Fatalf("toProviderErr did not wrap StreamError as *fantasy.ProviderError (got %T)", got)
 	}
+
 	if !providerErr.IsRetryable() {
 		t.Error("server_error stream failure must be retryable so retry.go engages")
 	}
+
 	if !providerErr.TransientError {
 		t.Error("TransientError must be set for a transient stream error")
 	}
+
 	if providerErr.StatusCode != 0 {
 		t.Errorf("StatusCode = %d, want 0 (no HTTP status was returned)", providerErr.StatusCode)
 	}
+
 	if providerErr.Message != "Streaming response failed" {
 		t.Errorf("Message = %q, want the parsed error body message", providerErr.Message)
 	}
+
 	if !errors.Is(providerErr.Cause, streamErr) {
 		t.Errorf("Cause chain must include the original *ssestream.StreamError")
 	}
@@ -120,6 +129,7 @@ func TestToProviderErr_StreamErrorTransientTypes(t *testing.T) {
 			if !ok {
 				t.Fatalf("toProviderErr did not wrap StreamError (got %T)", got)
 			}
+
 			if !providerErr.IsRetryable() {
 				t.Errorf("%s stream failure must be retryable", errType)
 			}
@@ -133,7 +143,9 @@ func TestToProviderErr_StreamErrorUnknownTypeIsNotRetryable(t *testing.T) {
 	streamErr := &ssestream.StreamError{
 		Message: `received error while streaming: {"message":"bad request","type":"invalid_request_error","param":null,"code":"invalid_request_error"}`,
 		Event: ssestream.Event{
-			Data: []byte(`{"error":{"message":"bad request","type":"invalid_request_error","param":null,"code":"invalid_request_error"}}`),
+			Data: []byte(
+				`{"error":{"message":"bad request","type":"invalid_request_error","param":null,"code":"invalid_request_error"}}`,
+			),
 		},
 	}
 
@@ -143,6 +155,7 @@ func TestToProviderErr_StreamErrorUnknownTypeIsNotRetryable(t *testing.T) {
 	if !ok {
 		t.Fatalf("toProviderErr did not wrap StreamError as *fantasy.ProviderError (got %T)", got)
 	}
+
 	if providerErr.IsRetryable() {
 		t.Error("a non-transient stream error type must not be retryable")
 	}
@@ -162,9 +175,11 @@ func TestToProviderErr_StreamErrorMalformedBodyFallsBackToRawMessage(t *testing.
 	if !ok {
 		t.Fatalf("toProviderErr did not wrap StreamError as *fantasy.ProviderError (got %T)", got)
 	}
+
 	if providerErr.Message != streamErr.Message {
 		t.Errorf("Message = %q, want fallback to raw StreamError.Message %q", providerErr.Message, streamErr.Message)
 	}
+
 	if providerErr.IsRetryable() {
 		t.Error("unparseable stream error body must not be assumed retryable")
 	}
@@ -189,6 +204,7 @@ func TestToProviderErr_CarriesTheErrorType(t *testing.T) {
 		if !ok {
 			t.Fatalf("toProviderErr did not wrap %v as *fantasy.ProviderError", streamErr)
 		}
+
 		if providerErr.ErrorType != "server_error" {
 			t.Errorf("ErrorType = %q, want %q", providerErr.ErrorType, "server_error")
 		}
@@ -211,6 +227,7 @@ func TestToProviderErr_CarriesTheErrorType(t *testing.T) {
 		if !ok {
 			t.Fatalf("toProviderErr did not wrap %v as *fantasy.ProviderError", streamErr)
 		}
+
 		if providerErr.ErrorType != "rate_limit_exceeded" {
 			t.Errorf("ErrorType = %q, want %q", providerErr.ErrorType, "rate_limit_exceeded")
 		}
@@ -225,7 +242,9 @@ func TestToProviderErr_CarriesTheErrorType(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusTooManyRequests)
-			_, _ = w.Write([]byte(`{"error":{"message":"Rate limit reached","type":"tokens","code":"rate_limit_exceeded"}}`))
+			_, _ = w.Write(
+				[]byte(`{"error":{"message":"Rate limit reached","type":"tokens","code":"rate_limit_exceeded"}}`),
+			)
 		}))
 		defer server.Close()
 
@@ -233,10 +252,12 @@ func TestToProviderErr_CarriesTheErrorType(t *testing.T) {
 		if err != nil {
 			t.Fatalf("New: %v", err)
 		}
+
 		model, err := provider.LanguageModel(context.Background(), "gpt-4")
 		if err != nil {
 			t.Fatalf("LanguageModel: %v", err)
 		}
+
 		_, err = model.Generate(context.Background(), fantasy.Call{Prompt: testPrompt})
 		if err == nil {
 			t.Fatal("the request was meant to be rejected")
@@ -246,6 +267,7 @@ func TestToProviderErr_CarriesTheErrorType(t *testing.T) {
 		if !ok {
 			t.Fatalf("error is %T, want *fantasy.ProviderError", err)
 		}
+
 		if providerErr.ErrorType != "tokens" {
 			t.Errorf("ErrorType = %q, want %q", providerErr.ErrorType, "tokens")
 		}
@@ -257,7 +279,7 @@ func TestToProviderErr_CarriesTheRequestID(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("X-Request-Id", "req_openai123")
+		w.Header().Set("X-Request-ID", "req_openai123")
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte(`{"error":{"message":"Invalid model","type":"invalid_request_error"}}`))
 	}))
@@ -267,16 +289,19 @@ func TestToProviderErr_CarriesTheRequestID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
+
 	model, err := provider.LanguageModel(context.Background(), "gpt-4")
 	if err != nil {
 		t.Fatalf("LanguageModel: %v", err)
 	}
+
 	_, err = model.Generate(context.Background(), fantasy.Call{Prompt: testPrompt})
 
 	providerErr, ok := errors.AsType[*fantasy.ProviderError](err)
 	if !ok {
 		t.Fatalf("error is %T, want *fantasy.ProviderError", err)
 	}
+
 	if providerErr.RequestID != "req_openai123" {
 		t.Errorf("RequestID = %q, want %q", providerErr.RequestID, "req_openai123")
 	}
@@ -285,22 +310,26 @@ func TestToProviderErr_CarriesTheRequestID(t *testing.T) {
 func TestToHeaderMap_PreservesLowercasedKeys(t *testing.T) {
 	t.Parallel()
 
-	for i := 0; i < 200; i++ {
+	for i := range 200 {
 		h := http.Header{
 			"Retry-After":     []string{"10"},
 			"Retry-After-Ms":  []string{"1500"},
 			"X-Custom-Header": []string{"foo"},
 		}
+
 		got := toHeaderMap(h)
 		if got["retry-after"] != "10" {
 			t.Fatalf("iteration %d: got retry-after %q, want %q", i, got["retry-after"], "10")
 		}
+
 		if got["retry-after-ms"] != "1500" {
 			t.Fatalf("iteration %d: got retry-after-ms %q, want %q", i, got["retry-after-ms"], "1500")
 		}
+
 		if got["x-custom-header"] != "foo" {
 			t.Fatalf("iteration %d: got x-custom-header %q, want %q", i, got["x-custom-header"], "foo")
 		}
+
 		if got["Retry-After"] != "10" {
 			t.Fatalf("iteration %d: got Retry-After %q, want %q", i, got["Retry-After"], "10")
 		}

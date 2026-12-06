@@ -10,8 +10,10 @@ import (
 	"maps"
 	"net/http"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
+	"uuid"
 
 	"charm.land/fantasy"
 	"charm.land/fantasy/object"
@@ -20,7 +22,6 @@ import (
 	"charm.land/fantasy/schema"
 	"cloud.google.com/go/auth"
 	"github.com/charmbracelet/x/exp/slice"
-	"github.com/google/uuid"
 	"google.golang.org/genai"
 )
 
@@ -57,7 +58,7 @@ func New(opts ...Option) (fantasy.Provider, error) {
 	options := options{
 		headers: map[string]string{},
 		toolCallIDFunc: func() string {
-			return uuid.NewString()
+			return uuid.New().String()
 		},
 	}
 	for _, o := range opts {
@@ -93,6 +94,7 @@ func WithVertex(project, location string) Option {
 	if project == "" || location == "" {
 		panic("project and location must be provided")
 	}
+
 	return func(o *options) {
 		o.backend = genai.BackendVertexAI
 		o.apiKey = ""
@@ -174,10 +176,12 @@ func (a *provider) LanguageModel(ctx context.Context, modelID string) (fantasy.L
 		if a.options.userAgent != "" {
 			anthropicOpts = append(anthropicOpts, anthropic.WithUserAgent(a.options.userAgent))
 		}
+
 		p, err := anthropic.New(anthropicOpts...)
 		if err != nil {
 			return nil, err
 		}
+
 		return p.LanguageModel(ctx, modelID)
 	}
 
@@ -203,10 +207,12 @@ func (a *provider) LanguageModel(ctx context.Context, modelID string) (fantasy.L
 	for k, v := range resolved {
 		headers.Set(k, v)
 	}
+
 	cc.HTTPOptions = genai.HTTPOptions{
 		BaseURL: a.options.baseURL,
 		Headers: headers,
 	}
+
 	client, err := genai.NewClient(ctx, cc)
 	if err != nil {
 		return nil, err
@@ -226,14 +232,19 @@ func (a *provider) LanguageModel(ctx context.Context, modelID string) (fantasy.L
 	}, nil
 }
 
-func (g languageModel) prepareParams(call fantasy.Call) (*genai.GenerateContentConfig, []*genai.Content, []fantasy.CallWarning, error) {
+func (g languageModel) prepareParams(
+	call fantasy.Call,
+) (*genai.GenerateContentConfig, []*genai.Content, []fantasy.CallWarning, error) {
 	config := &genai.GenerateContentConfig{}
 
 	providerOptions := &ProviderOptions{}
 	if v, ok := call.ProviderOptions[Name]; ok {
 		providerOptions, ok = v.(*ProviderOptions)
 		if !ok {
-			return nil, nil, nil, &fantasy.Error{Title: "invalid argument", Message: "google provider options should be *google.ProviderOptions"}
+			return nil, nil, nil, &fantasy.Error{
+				Title:   "invalid argument",
+				Message: "google provider options should be *google.ProviderOptions",
+			}
 		}
 	}
 
@@ -278,6 +289,7 @@ func (g languageModel) prepareParams(call fantasy.Call) (*genai.GenerateContentC
 			for _, sp := range systemInstructions.Parts {
 				systemParts = append(systemParts, sp.Text)
 			}
+
 			systemMsg := strings.Join(systemParts, "\n")
 			content[0].Parts = append([]*genai.Part{
 				{
@@ -291,25 +303,29 @@ func (g languageModel) prepareParams(call fantasy.Call) (*genai.GenerateContentC
 	config.SystemInstruction = systemInstructions
 
 	if call.MaxOutputTokens != nil {
-		config.MaxOutputTokens = int32(*call.MaxOutputTokens) //nolint: gosec
+		config.MaxOutputTokens = int32(*call.MaxOutputTokens)
 	}
 
 	if call.Temperature != nil {
 		tmp := float32(*call.Temperature)
 		config.Temperature = &tmp
 	}
+
 	if call.TopK != nil {
 		tmp := float32(*call.TopK)
 		config.TopK = &tmp
 	}
+
 	if call.TopP != nil {
 		tmp := float32(*call.TopP)
 		config.TopP = &tmp
 	}
+
 	if call.FrequencyPenalty != nil {
 		tmp := float32(*call.FrequencyPenalty)
 		config.FrequencyPenalty = &tmp
 	}
+
 	if call.PresencePenalty != nil {
 		tmp := float32(*call.PresencePenalty)
 		config.PresencePenalty = &tmp
@@ -320,20 +336,24 @@ func (g languageModel) prepareParams(call fantasy.Call) (*genai.GenerateContentC
 		if providerOptions.ThinkingConfig.IncludeThoughts != nil {
 			config.ThinkingConfig.IncludeThoughts = *providerOptions.ThinkingConfig.IncludeThoughts
 		}
+
 		if providerOptions.ThinkingConfig.ThinkingBudget != nil {
-			tmp := int32(*providerOptions.ThinkingConfig.ThinkingBudget) //nolint: gosec
+			tmp := int32(*providerOptions.ThinkingConfig.ThinkingBudget)
 			config.ThinkingConfig.ThinkingBudget = &tmp
 		}
+
 		if providerOptions.ThinkingConfig.ThinkingLevel != nil {
 			config.ThinkingConfig.ThinkingLevel = genai.ThinkingLevel(*providerOptions.ThinkingConfig.ThinkingLevel)
 		}
 	}
+
 	for _, safetySetting := range providerOptions.SafetySettings {
 		config.SafetySettings = append(config.SafetySettings, &genai.SafetySetting{
 			Category:  genai.HarmCategory(safetySetting.Category),
 			Threshold: genai.HarmBlockThreshold(safetySetting.Threshold),
 		})
 	}
+
 	if providerOptions.CachedContent != "" {
 		config.CachedContent = providerOptions.CachedContent
 	}
@@ -351,11 +371,14 @@ func (g languageModel) prepareParams(call fantasy.Call) (*genai.GenerateContentC
 }
 
 func toGooglePrompt(prompt fantasy.Prompt, isVertexAI bool) (*genai.Content, []*genai.Content, []fantasy.CallWarning) {
-	var systemInstructions *genai.Content
-	var content []*genai.Content
-	var warnings []fantasy.CallWarning
+	var (
+		systemInstructions *genai.Content
+		content            []*genai.Content
+		warnings           []fantasy.CallWarning
+	)
 
 	finishedSystemBlock := false
+
 	for _, msg := range prompt {
 		switch msg.Role {
 		case fantasy.MessageRoleSystem:
@@ -364,16 +387,20 @@ func toGooglePrompt(prompt fantasy.Prompt, isVertexAI bool) (*genai.Content, []*
 				// TODO: see if we need to send error here?
 				continue
 			}
+
 			finishedSystemBlock = true
 
 			var systemMessages []string
+
 			for _, part := range msg.Content {
 				text, ok := fantasy.AsMessagePart[fantasy.TextPart](part)
 				if !ok || text.Text == "" {
 					continue
 				}
+
 				systemMessages = append(systemMessages, text.Text)
 			}
+
 			if len(systemMessages) > 0 {
 				systemInstructions = &genai.Content{
 					Parts: []*genai.Part{
@@ -385,6 +412,7 @@ func toGooglePrompt(prompt fantasy.Prompt, isVertexAI bool) (*genai.Content, []*
 			}
 		case fantasy.MessageRoleUser:
 			var parts []*genai.Part
+
 			for _, part := range msg.Content {
 				switch part.GetType() {
 				case fantasy.ContentTypeText:
@@ -392,6 +420,7 @@ func toGooglePrompt(prompt fantasy.Prompt, isVertexAI bool) (*genai.Content, []*
 					if !ok || text.Text == "" {
 						continue
 					}
+
 					parts = append(parts, &genai.Part{
 						Text: text.Text,
 					})
@@ -400,6 +429,7 @@ func toGooglePrompt(prompt fantasy.Prompt, isVertexAI bool) (*genai.Content, []*
 					if !ok {
 						continue
 					}
+
 					parts = append(parts, &genai.Part{
 						InlineData: &genai.Blob{
 							Data:     file.Data,
@@ -408,6 +438,7 @@ func toGooglePrompt(prompt fantasy.Prompt, isVertexAI bool) (*genai.Content, []*
 					})
 				}
 			}
+
 			if len(parts) > 0 {
 				content = append(content, &genai.Content{
 					Role:  genai.RoleUser,
@@ -415,8 +446,11 @@ func toGooglePrompt(prompt fantasy.Prompt, isVertexAI bool) (*genai.Content, []*
 				})
 			}
 		case fantasy.MessageRoleAssistant:
-			var parts []*genai.Part
-			var currentReasoningMetadata *ReasoningMetadata
+			var (
+				parts                    []*genai.Part
+				currentReasoningMetadata *ReasoningMetadata
+			)
+
 			for _, part := range msg.Content {
 				switch part.GetType() {
 				case fantasy.ContentTypeReasoning:
@@ -429,16 +463,19 @@ func toGooglePrompt(prompt fantasy.Prompt, isVertexAI bool) (*genai.Content, []*
 					if !ok {
 						continue
 					}
+
 					reasoningMetadata, ok := metadata.(*ReasoningMetadata)
 					if !ok {
 						continue
 					}
+
 					currentReasoningMetadata = reasoningMetadata
 				case fantasy.ContentTypeText:
 					text, ok := fantasy.AsMessagePart[fantasy.TextPart](part)
 					if !ok || text.Text == "" {
 						continue
 					}
+
 					geminiPart := &genai.Part{
 						Text: text.Text,
 					}
@@ -446,6 +483,7 @@ func toGooglePrompt(prompt fantasy.Prompt, isVertexAI bool) (*genai.Content, []*
 						geminiPart.ThoughtSignature = []byte(currentReasoningMetadata.Signature)
 						currentReasoningMetadata = nil
 					}
+
 					parts = append(parts, geminiPart)
 				case fantasy.ContentTypeToolCall:
 					toolCall, ok := fantasy.AsMessagePart[fantasy.ToolCallPart](part)
@@ -454,10 +492,12 @@ func toGooglePrompt(prompt fantasy.Prompt, isVertexAI bool) (*genai.Content, []*
 					}
 
 					var result map[string]any
+
 					err := json.Unmarshal([]byte(toolCall.Input), &result)
 					if err != nil {
 						continue
 					}
+
 					geminiPart := &genai.Part{
 						FunctionCall: &genai.FunctionCall{
 							ID:   toolCall.ToolCallID,
@@ -470,13 +510,16 @@ func toGooglePrompt(prompt fantasy.Prompt, isVertexAI bool) (*genai.Content, []*
 					if isVertexAI {
 						geminiPart.FunctionCall.ID = ""
 					}
+
 					if currentReasoningMetadata != nil {
 						geminiPart.ThoughtSignature = []byte(currentReasoningMetadata.Signature)
 						currentReasoningMetadata = nil
 					}
+
 					parts = append(parts, geminiPart)
 				}
 			}
+
 			if len(parts) > 0 {
 				content = append(content, &genai.Content{
 					Role:  genai.RoleModel,
@@ -485,6 +528,7 @@ func toGooglePrompt(prompt fantasy.Prompt, isVertexAI bool) (*genai.Content, []*
 			}
 		case fantasy.MessageRoleTool:
 			var parts, mediaParts []*genai.Part
+
 			for _, part := range msg.Content {
 				switch part.GetType() {
 				case fantasy.ContentTypeToolResult:
@@ -492,7 +536,9 @@ func toGooglePrompt(prompt fantasy.Prompt, isVertexAI bool) (*genai.Content, []*
 					if !ok {
 						continue
 					}
+
 					var toolCall fantasy.ToolCallPart
+
 					for _, m := range prompt {
 						if m.Role == fantasy.MessageRoleAssistant {
 							for _, content := range m.Content {
@@ -500,19 +546,25 @@ func toGooglePrompt(prompt fantasy.Prompt, isVertexAI bool) (*genai.Content, []*
 								if !ok {
 									continue
 								}
+
 								if tc.ToolCallID == result.ToolCallID {
 									toolCall = tc
+
 									break
 								}
 							}
 						}
 					}
+
 					switch result.Output.GetType() {
 					case fantasy.ToolResultContentTypeText:
-						content, ok := fantasy.AsToolResultOutputType[fantasy.ToolResultOutputContentText](result.Output)
+						content, ok := fantasy.AsToolResultOutputType[fantasy.ToolResultOutputContentText](
+							result.Output,
+						)
 						if !ok {
 							continue
 						}
+
 						response := map[string]any{"result": content.Text}
 						functionResponse := &genai.FunctionResponse{
 							ID:       result.ToolCallID,
@@ -524,15 +576,19 @@ func toGooglePrompt(prompt fantasy.Prompt, isVertexAI bool) (*genai.Content, []*
 						if isVertexAI {
 							functionResponse.ID = ""
 						}
+
 						parts = append(parts, &genai.Part{
 							FunctionResponse: functionResponse,
 						})
 
 					case fantasy.ToolResultContentTypeError:
-						content, ok := fantasy.AsToolResultOutputType[fantasy.ToolResultOutputContentError](result.Output)
+						content, ok := fantasy.AsToolResultOutputType[fantasy.ToolResultOutputContentError](
+							result.Output,
+						)
 						if !ok {
 							continue
 						}
+
 						response := map[string]any{"result": content.Error.Error()}
 						functionResponse := &genai.FunctionResponse{
 							ID:       result.ToolCallID,
@@ -544,27 +600,46 @@ func toGooglePrompt(prompt fantasy.Prompt, isVertexAI bool) (*genai.Content, []*
 						if isVertexAI {
 							functionResponse.ID = ""
 						}
+
 						parts = append(parts, &genai.Part{
 							FunctionResponse: functionResponse,
 						})
 
 					case fantasy.ToolResultContentTypeMedia:
-						content, ok := fantasy.AsToolResultOutputType[fantasy.ToolResultOutputContentMedia](result.Output)
+						content, ok := fantasy.AsToolResultOutputType[fantasy.ToolResultOutputContentMedia](
+							result.Output,
+						)
 						if !ok {
 							continue
 						}
+
 						text := content.Text
+
 						blob, err := toolResultBlob(content)
 						if err != nil {
 							warnings = append(warnings, fantasy.CallWarning{
 								Type:    fantasy.CallWarningTypeOther,
 								Message: err.Error(),
 							})
-							text = cmp.Or(text, fmt.Sprintf("The tool returned %s content that could not be attached.", content.MediaType))
+							text = cmp.Or(
+								text,
+								fmt.Sprintf(
+									"The tool returned %s content that could not be attached.",
+									content.MediaType,
+								),
+							)
 						} else {
-							text = cmp.Or(text, fmt.Sprintf("The tool returned %s content, attached after the tool results.", content.MediaType))
+							text = cmp.Or(
+								text,
+								fmt.Sprintf(
+									"The tool returned %s content, attached after the tool results.",
+									content.MediaType,
+								),
+							)
+
 							mediaParts = append(mediaParts, &genai.Part{InlineData: blob})
 						}
+
 						functionResponse := &genai.FunctionResponse{
 							ID:       result.ToolCallID,
 							Response: map[string]any{"result": text},
@@ -575,6 +650,7 @@ func toGooglePrompt(prompt fantasy.Prompt, isVertexAI bool) (*genai.Content, []*
 						if isVertexAI {
 							functionResponse.ID = ""
 						}
+
 						parts = append(parts, &genai.Part{
 							FunctionResponse: functionResponse,
 						})
@@ -595,6 +671,7 @@ func toGooglePrompt(prompt fantasy.Prompt, isVertexAI bool) (*genai.Content, []*
 			panic("unsupported message role: " + msg.Role)
 		}
 	}
+
 	return systemInstructions, content, warnings
 }
 
@@ -606,16 +683,19 @@ func toolResultBlob(media fantasy.ToolResultOutputContentMedia) (*genai.Blob, er
 	default:
 		return nil, fmt.Errorf("tool result media type %q not supported, sending text only", media.MediaType)
 	}
+
 	data, err := base64.StdEncoding.DecodeString(media.Data)
 	if err != nil {
 		return nil, fmt.Errorf("tool result media is not valid base64: %w", err)
 	}
+
 	return &genai.Blob{Data: data, MIMEType: media.MediaType}, nil
 }
 
 // Generate implements fantasy.LanguageModel.
 func (g *languageModel) Generate(ctx context.Context, call fantasy.Call) (*fantasy.Response, error) {
 	ctx = withCallUA(ctx, call)
+
 	config, contents, warnings, err := g.prepareParams(call)
 	if err != nil {
 		return nil, err
@@ -652,6 +732,7 @@ func (g *languageModel) Provider() string {
 // Stream implements fantasy.LanguageModel.
 func (g *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.StreamResponse, error) {
 	ctx = withCallUA(ctx, call)
+
 	config, contents, warnings, err := g.prepareParams(call)
 	if err != nil {
 		return nil, err
@@ -669,9 +750,12 @@ func (g *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 
 	return func(yield func(fantasy.StreamPart) bool) {
 		var receivedAt time.Time
+
 		emit := yield
+
 		yield = func(part fantasy.StreamPart) bool {
 			part.ReceivedAt = receivedAt
+
 			return emit(part)
 		}
 		if len(warnings) > 0 {
@@ -683,25 +767,29 @@ func (g *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 			}
 		}
 
-		var currentContent string
-		var toolCalls []fantasy.ToolCallContent
-		var isActiveText bool
-		var isActiveReasoning bool
-		var blockCounter int
-		var currentTextBlockID string
-		var currentReasoningBlockID string
-		var usage *fantasy.Usage
-		var lastFinishReason fantasy.FinishReason
+		var (
+			currentContent          string
+			toolCalls               []fantasy.ToolCallContent
+			isActiveText            bool
+			isActiveReasoning       bool
+			blockCounter            int
+			currentTextBlockID      string
+			currentReasoningBlockID string
+			usage                   *fantasy.Usage
+			lastFinishReason        fantasy.FinishReason
+		)
 
 		for resp, err := range chat.SendMessageStream(ctx, depointerSlice(lastMessage.Parts)...) {
 			if receivedAt.IsZero() {
 				receivedAt = time.Now()
 			}
+
 			if err != nil {
 				yield(fantasy.StreamPart{
 					Type:  fantasy.StreamPartTypeError,
 					Error: toProviderErr(err),
 				})
+
 				return
 			}
 
@@ -716,6 +804,7 @@ func (g *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 								// End any active text block before starting reasoning
 								if isActiveText {
 									isActiveText = false
+
 									if !yield(fantasy.StreamPart{
 										Type: fantasy.StreamPartTypeTextEnd,
 										ID:   currentTextBlockID,
@@ -727,8 +816,9 @@ func (g *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 								// Start new reasoning block if not already active
 								if !isActiveReasoning {
 									isActiveReasoning = true
-									currentReasoningBlockID = fmt.Sprintf("%d", blockCounter)
+									currentReasoningBlockID = strconv.Itoa(blockCounter)
 									blockCounter++
+
 									if !yield(fantasy.StreamPart{
 										Type: fantasy.StreamPartTypeReasoningStart,
 										ID:   currentReasoningBlockID,
@@ -748,8 +838,9 @@ func (g *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 								// Start new text block if not already active
 								if !isActiveText {
 									isActiveText = true
-									currentTextBlockID = fmt.Sprintf("%d", blockCounter)
+									currentTextBlockID = strconv.Itoa(blockCounter)
 									blockCounter++
+
 									if !yield(fantasy.StreamPart{
 										Type: fantasy.StreamPartTypeTextStart,
 										ID:   currentTextBlockID,
@@ -760,6 +851,7 @@ func (g *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 								// End any active reasoning block before starting text
 								if isActiveReasoning {
 									isActiveReasoning = false
+
 									metadata := &ReasoningMetadata{
 										Signature: string(part.ThoughtSignature),
 									}
@@ -783,6 +875,7 @@ func (g *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 									}) {
 										return
 									}
+
 									if !yield(fantasy.StreamPart{
 										Type: fantasy.StreamPartTypeReasoningEnd,
 										ID:   currentReasoningBlockID,
@@ -801,6 +894,7 @@ func (g *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 								}) {
 									return
 								}
+
 								currentContent += delta
 							}
 						}
@@ -808,6 +902,7 @@ func (g *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 						// End any active text or reasoning blocks
 						if isActiveText {
 							isActiveText = false
+
 							if !yield(fantasy.StreamPart{
 								Type: fantasy.StreamPartTypeTextEnd,
 								ID:   currentTextBlockID,
@@ -815,10 +910,12 @@ func (g *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 								return
 							}
 						}
+
 						toolCallID := cmp.Or(part.FunctionCall.ID, g.providerOptions.toolCallIDFunc())
 						// End any active reasoning block before starting text
 						if isActiveReasoning {
 							isActiveReasoning = false
+
 							metadata := &ReasoningMetadata{
 								Signature: string(part.ThoughtSignature),
 								ToolID:    toolCallID,
@@ -844,6 +941,7 @@ func (g *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 							}) {
 								return
 							}
+
 							if !yield(fantasy.StreamPart{
 								Type: fantasy.StreamPartTypeReasoningEnd,
 								ID:   currentReasoningBlockID,
@@ -854,12 +952,14 @@ func (g *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 								return
 							}
 						}
+
 						args, err := json.Marshal(part.FunctionCall.Args)
 						if err != nil {
 							yield(fantasy.StreamPart{
 								Type:  fantasy.StreamPartTypeError,
 								Error: err,
 							})
+
 							return
 						}
 
@@ -928,6 +1028,7 @@ func (g *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 				return
 			}
 		}
+
 		if isActiveReasoning {
 			if !yield(fantasy.StreamPart{
 				Type: fantasy.StreamPartTypeReasoningEnd,
@@ -947,6 +1048,7 @@ func (g *languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.
 				Type:  fantasy.StreamPartTypeError,
 				Error: fantasy.NewIncompleteStreamError(),
 			})
+
 			return
 		}
 
@@ -976,7 +1078,10 @@ func (g *languageModel) GenerateObject(ctx context.Context, call fantasy.ObjectC
 }
 
 // StreamObject implements fantasy.LanguageModel.
-func (g *languageModel) StreamObject(ctx context.Context, call fantasy.ObjectCall) (fantasy.ObjectStreamResponse, error) {
+func (g *languageModel) StreamObject(
+	ctx context.Context,
+	call fantasy.ObjectCall,
+) (fantasy.ObjectStreamResponse, error) {
 	switch g.objectMode {
 	case fantasy.ObjectModeTool:
 		return object.StreamWithTool(ctx, g, call)
@@ -987,7 +1092,10 @@ func (g *languageModel) StreamObject(ctx context.Context, call fantasy.ObjectCal
 	}
 }
 
-func (g *languageModel) generateObjectWithJSONMode(ctx context.Context, call fantasy.ObjectCall) (*fantasy.ObjectResponse, error) {
+func (g *languageModel) generateObjectWithJSONMode(
+	ctx context.Context,
+	call fantasy.ObjectCall,
+) (*fantasy.ObjectResponse, error) {
 	ctx = withObjectCallUA(ctx, call)
 	// Convert our Schema to Google's JSON Schema format
 	jsonSchemaMap := schema.ToMap(call.Schema)
@@ -1037,7 +1145,7 @@ func (g *languageModel) generateObjectWithJSONMode(ctx context.Context, call fan
 	if jsonText == "" {
 		return nil, &fantasy.NoObjectGeneratedError{
 			RawText:      "",
-			ParseError:   fmt.Errorf("no text content in response"),
+			ParseError:   errors.New("no text content in response"),
 			Usage:        mappedResponse.Usage,
 			FinishReason: mappedResponse.FinishReason,
 		}
@@ -1053,10 +1161,12 @@ func (g *languageModel) generateObjectWithJSONMode(ctx context.Context, call fan
 
 	if err != nil {
 		// Add usage info to error
-		if nogErr, ok := err.(*fantasy.NoObjectGeneratedError); ok {
+		nogErr := &fantasy.NoObjectGeneratedError{}
+		if errors.As(err, &nogErr) {
 			nogErr.Usage = mappedResponse.Usage
 			nogErr.FinishReason = mappedResponse.FinishReason
 		}
+
 		return nil, err
 	}
 
@@ -1070,7 +1180,10 @@ func (g *languageModel) generateObjectWithJSONMode(ctx context.Context, call fan
 	}, nil
 }
 
-func (g *languageModel) streamObjectWithJSONMode(ctx context.Context, call fantasy.ObjectCall) (fantasy.ObjectStreamResponse, error) {
+func (g *languageModel) streamObjectWithJSONMode(
+	ctx context.Context,
+	call fantasy.ObjectCall,
+) (fantasy.ObjectStreamResponse, error) {
 	ctx = withObjectCallUA(ctx, call)
 	// Convert our Schema to Google's JSON Schema format
 	jsonSchemaMap := schema.ToMap(call.Schema)
@@ -1116,11 +1229,13 @@ func (g *languageModel) streamObjectWithJSONMode(ctx context.Context, call fanta
 			}
 		}
 
-		var accumulated string
-		var lastParsedObject any
-		var usage *fantasy.Usage
-		var lastFinishReason fantasy.FinishReason
-		var streamErr error
+		var (
+			accumulated      strings.Builder
+			lastParsedObject any
+			usage            *fantasy.Usage
+			lastFinishReason fantasy.FinishReason
+			streamErr        error
+		)
 
 		for resp, err := range chat.SendMessageStream(ctx, depointerSlice(lastMessage.Parts)...) {
 			if err != nil {
@@ -1129,16 +1244,17 @@ func (g *languageModel) streamObjectWithJSONMode(ctx context.Context, call fanta
 					Type:  fantasy.ObjectStreamPartTypeError,
 					Error: streamErr,
 				})
+
 				return
 			}
 
 			if len(resp.Candidates) > 0 && resp.Candidates[0].Content != nil {
 				for _, part := range resp.Candidates[0].Content.Parts {
 					if part.Text != "" && !part.Thought {
-						accumulated += part.Text
+						accumulated.WriteString(part.Text)
 
 						// Try to parse the accumulated text
-						obj, state, parseErr := schema.ParsePartialJSON(accumulated)
+						obj, state, parseErr := schema.ParsePartialJSON(accumulated.String())
 
 						// If we successfully parsed, validate and emit
 						if state == schema.ParseStateSuccessful || state == schema.ParseStateRepaired {
@@ -1151,6 +1267,7 @@ func (g *languageModel) streamObjectWithJSONMode(ctx context.Context, call fanta
 									}) {
 										return
 									}
+
 									lastParsedObject = obj
 								}
 							}
@@ -1158,7 +1275,7 @@ func (g *languageModel) streamObjectWithJSONMode(ctx context.Context, call fanta
 
 						// If parsing failed and we have a repair function, try it
 						if state == schema.ParseStateFailed && call.RepairText != nil {
-							repairedText, repairErr := call.RepairText(ctx, accumulated, parseErr)
+							repairedText, repairErr := call.RepairText(ctx, accumulated.String(), parseErr)
 							if repairErr == nil {
 								obj2, state2, _ := schema.ParsePartialJSON(repairedText)
 								if (state2 == schema.ParseStateSuccessful || state2 == schema.ParseStateRepaired) &&
@@ -1170,6 +1287,7 @@ func (g *languageModel) streamObjectWithJSONMode(ctx context.Context, call fanta
 										}) {
 											return
 										}
+
 										lastParsedObject = obj2
 									}
 								}
@@ -1201,6 +1319,7 @@ func (g *languageModel) streamObjectWithJSONMode(ctx context.Context, call fanta
 					Type:  fantasy.ObjectStreamPartTypeError,
 					Error: fantasy.NewIncompleteStreamError(),
 				})
+
 				return
 			}
 
@@ -1222,11 +1341,12 @@ func (g *languageModel) streamObjectWithJSONMode(ctx context.Context, call fanta
 			if usage != nil {
 				finalUsage = *usage
 			}
+
 			yield(fantasy.ObjectStreamPart{
 				Type: fantasy.ObjectStreamPartTypeError,
 				Error: &fantasy.NoObjectGeneratedError{
-					RawText:      accumulated,
-					ParseError:   fmt.Errorf("no valid object generated in stream"),
+					RawText:      accumulated.String(),
+					ParseError:   errors.New("no valid object generated in stream"),
 					Usage:        finalUsage,
 					FinishReason: lastFinishReason,
 				},
@@ -1235,7 +1355,10 @@ func (g *languageModel) streamObjectWithJSONMode(ctx context.Context, call fanta
 	}, nil
 }
 
-func toGoogleTools(tools []fantasy.Tool, toolChoice *fantasy.ToolChoice) (googleTools []*genai.FunctionDeclaration, googleToolChoice *genai.ToolConfig, warnings []fantasy.CallWarning) {
+func toGoogleTools(
+	tools []fantasy.Tool,
+	toolChoice *fantasy.ToolChoice,
+) (googleTools []*genai.FunctionDeclaration, googleToolChoice *genai.ToolConfig, warnings []fantasy.CallWarning) {
 	for _, tool := range tools {
 		if tool.GetType() == fantasy.ToolTypeFunction {
 			ft, ok := tool.(fantasy.FunctionTool)
@@ -1243,16 +1366,20 @@ func toGoogleTools(tools []fantasy.Tool, toolChoice *fantasy.ToolChoice) (google
 				continue
 			}
 
-			var required []string
-			var properties map[string]any
+			var (
+				required   []string
+				properties map[string]any
+			)
 			if props, ok := ft.InputSchema["properties"]; ok {
 				properties, _ = props.(map[string]any)
 			}
+
 			if req, ok := ft.InputSchema["required"]; ok {
 				if reqArr, ok := req.([]string); ok {
 					required = reqArr
 				}
 			}
+
 			declaration := &genai.FunctionDeclaration{
 				Name:        ft.Name,
 				Description: ft.Description,
@@ -1263,6 +1390,7 @@ func toGoogleTools(tools []fantasy.Tool, toolChoice *fantasy.ToolChoice) (google
 				},
 			}
 			googleTools = append(googleTools, declaration)
+
 			continue
 		}
 		// TODO: handle provider tool calls
@@ -1272,9 +1400,11 @@ func toGoogleTools(tools []fantasy.Tool, toolChoice *fantasy.ToolChoice) (google
 			Message: "tool is not supported",
 		})
 	}
+
 	if toolChoice == nil {
 		return googleTools, googleToolChoice, warnings
 	}
+
 	switch *toolChoice {
 	case fantasy.ToolChoiceAuto:
 		googleToolChoice = &genai.ToolConfig{
@@ -1304,6 +1434,7 @@ func toGoogleTools(tools []fantasy.Tool, toolChoice *fantasy.ToolChoice) (google
 			},
 		}
 	}
+
 	return googleTools, googleToolChoice, warnings
 }
 
@@ -1381,7 +1512,10 @@ func mapJSONTypeToGoogle(jsonType string) genai.Type {
 	}
 }
 
-func (g languageModel) mapResponse(response *genai.GenerateContentResponse, warnings []fantasy.CallWarning) (*fantasy.Response, error) {
+func (g languageModel) mapResponse(
+	response *genai.GenerateContentResponse,
+	warnings []fantasy.CallWarning,
+) (*fantasy.Response, error) {
 	if len(response.Candidates) == 0 || response.Candidates[0].Content == nil {
 		return nil, errors.New("no response from model")
 	}
@@ -1406,9 +1540,11 @@ func (g languageModel) mapResponse(response *genai.GenerateContentResponse, warn
 						Name: metadata,
 					}
 				}
+
 				content = append(content, reasoningContent)
 			} else {
 				foundReasoning := false
+
 				if part.ThoughtSignature != nil {
 					metadata := &ReasoningMetadata{
 						Signature: string(part.ThoughtSignature),
@@ -1422,16 +1558,19 @@ func (g languageModel) mapResponse(response *genai.GenerateContentResponse, warn
 								continue
 							}
 							// Only use it if it doesn't already have a signature!
-							if reasoningContent.ProviderMetadata == nil || reasoningContent.ProviderMetadata[Name] == nil {
+							if reasoningContent.ProviderMetadata == nil ||
+								reasoningContent.ProviderMetadata[Name] == nil {
 								reasoningContent.ProviderMetadata = fantasy.ProviderMetadata{
 									Name: metadata,
 								}
 								content[i] = reasoningContent
 								foundReasoning = true
+
 								break
 							}
 						}
 					}
+
 					if !foundReasoning {
 						content = append(content, fantasy.ReasoningContent{
 							ProviderMetadata: fantasy.ProviderMetadata{
@@ -1440,6 +1579,7 @@ func (g languageModel) mapResponse(response *genai.GenerateContentResponse, warn
 						})
 					}
 				}
+
 				content = append(content, fantasy.TextContent{Text: part.Text})
 			}
 		case part.FunctionCall != nil:
@@ -1447,8 +1587,10 @@ func (g languageModel) mapResponse(response *genai.GenerateContentResponse, warn
 			if err != nil {
 				return nil, err
 			}
+
 			toolCallID := cmp.Or(part.FunctionCall.ID, g.providerOptions.toolCallIDFunc())
 			foundReasoning := false
+
 			if part.ThoughtSignature != nil {
 				metadata := &ReasoningMetadata{
 					Signature: string(part.ThoughtSignature),
@@ -1462,14 +1604,17 @@ func (g languageModel) mapResponse(response *genai.GenerateContentResponse, warn
 						if !ok {
 							continue
 						}
+
 						reasoningContent.ProviderMetadata = fantasy.ProviderMetadata{
 							Name: metadata,
 						}
 						content[i] = reasoningContent
 						foundReasoning = true
+
 						break
 					}
 				}
+
 				if !foundReasoning {
 					content = append(content, fantasy.ReasoningContent{
 						ProviderMetadata: fantasy.ProviderMetadata{
@@ -1478,6 +1623,7 @@ func (g languageModel) mapResponse(response *genai.GenerateContentResponse, warn
 					})
 				}
 			}
+
 			content = append(content, fantasy.ToolCallContent{
 				ToolCallID:       toolCallID,
 				ToolName:         part.FunctionCall.Name,
@@ -1512,6 +1658,7 @@ func GetReasoningMetadata(providerOptions fantasy.ProviderOptions) *ReasoningMet
 			return reasoning
 		}
 	}
+
 	return nil
 }
 
@@ -1555,9 +1702,11 @@ func mapFinishReason(reason genai.FinishReason) fantasy.FinishReason {
 // behavior: Vertex disjoint, AI Studio inclusive.
 func (g languageModel) mapUsage(usage *genai.GenerateContentResponseUsageMetadata) fantasy.Usage {
 	output := int64(usage.CandidatesTokenCount)
+
 	reasoning := int64(usage.ThoughtsTokenCount)
 	if reasoning > 0 {
 		prompt := int64(usage.PromptTokenCount) + int64(usage.ToolUsePromptTokenCount)
+
 		total := int64(usage.TotalTokenCount)
 		switch {
 		case prompt+output == total:
@@ -1569,6 +1718,7 @@ func (g languageModel) mapUsage(usage *genai.GenerateContentResponseUsageMetadat
 			output += reasoning
 		}
 	}
+
 	return fantasy.Usage{
 		InputTokens:         int64(usage.PromptTokenCount),
 		OutputTokens:        output,

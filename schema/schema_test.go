@@ -10,9 +10,9 @@ import (
 func TestEnumSupport(t *testing.T) {
 	// Test enum via struct tags
 	type WeatherInput struct {
-		Location string `json:"location" description:"City name"`
-		Units    string `json:"units" enum:"celsius,fahrenheit,kelvin" description:"Temperature units"`
-		Format   string `json:"format,omitempty" enum:"json,xml,text"`
+		Location string `json:"location"         description:"City name"`
+		Units    string `json:"units"            description:"Temperature units" enum:"celsius,fahrenheit,kelvin"`
+		Format   string `json:"format,omitempty"                                 enum:"json,xml,text"`
 	}
 
 	schema := Generate(reflect.TypeFor[WeatherInput]())
@@ -23,6 +23,7 @@ func TestEnumSupport(t *testing.T) {
 	unitsSchema := schema.Properties["units"]
 	require.NotNil(t, unitsSchema, "Expected units property to exist")
 	require.Len(t, unitsSchema.Enum, 3)
+
 	expectedUnits := []string{"celsius", "fahrenheit", "kelvin"}
 	for i, expected := range expectedUnits {
 		require.Equal(t, expected, unitsSchema.Enum[i])
@@ -42,9 +43,15 @@ func TestSchemaToParameters(t *testing.T) {
 				Description: "The name field",
 			},
 			"age": {
-				Type:    "integer",
-				Minimum: func() *float64 { v := 0.0; return &v }(),
-				Maximum: func() *float64 { v := 120.0; return &v }(),
+				Type: "integer",
+				Minimum: func() *float64 {
+					v := 0.0
+					return &v
+				}(),
+				Maximum: func() *float64 {
+					v := 120.0
+					return &v
+				}(),
 			},
 			"tags": {
 				Type: "array",
@@ -132,6 +139,7 @@ func TestGenerateSchemaBasicTypes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
 			schema := Generate(reflect.TypeOf(tt.input))
 			require.Equal(t, tt.expected.Type, schema.Type)
 		})
@@ -175,6 +183,7 @@ func TestGenerateSchemaArrayTypes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
 			schema := Generate(reflect.TypeOf(tt.input))
 			require.Equal(t, tt.expected.Type, schema.Type)
 			require.NotNil(t, schema.Items, "Expected items schema to exist")
@@ -211,6 +220,7 @@ func TestGenerateSchemaMapTypes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
 			schema := Generate(reflect.TypeOf(tt.input))
 			require.Equal(t, tt.expected, schema.Type)
 		})
@@ -286,6 +296,7 @@ func TestGenerateSchemaStructTypes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
 			schema := Generate(reflect.TypeOf(tt.input))
 			tt.validate(t, schema)
 		})
@@ -362,9 +373,9 @@ func TestGenerateSchemaWithEnumTags(t *testing.T) {
 	t.Parallel()
 
 	type ConfigInput struct {
-		Level    string `json:"level" enum:"debug,info,warn,error" description:"Log level"`
-		Format   string `json:"format" enum:"json,text"`
-		Optional string `json:"optional,omitempty" enum:"a,b,c"`
+		Level    string `json:"level"              description:"Log level" enum:"debug,info,warn,error"`
+		Format   string `json:"format"                                     enum:"json,text"`
+		Optional string `json:"optional,omitempty"                         enum:"a,b,c"`
 	}
 
 	schema := Generate(reflect.TypeFor[ConfigInput]())
@@ -373,6 +384,7 @@ func TestGenerateSchemaWithEnumTags(t *testing.T) {
 	levelSchema := schema.Properties["level"]
 	require.NotNil(t, levelSchema, "Expected level property to exist")
 	require.Len(t, levelSchema.Enum, 4)
+
 	expectedLevels := []string{"debug", "info", "warn", "error"}
 	for i, expected := range expectedLevels {
 		require.Equal(t, expected, levelSchema.Enum[i])
@@ -444,6 +456,7 @@ func TestToSnakeCase(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.input, func(t *testing.T) {
 			t.Parallel()
+
 			result := toSnakeCase(tt.input)
 			require.Equal(t, tt.expected, result, "toSnakeCase(%s)", tt.input)
 		})
@@ -487,15 +500,27 @@ func TestSchemaToParametersEdgeCases(t *testing.T) {
 				Type: "object",
 				Properties: map[string]*Schema{
 					"text": {
-						Type:      "string",
-						Format:    "email",
-						MinLength: func() *int { v := 5; return &v }(),
-						MaxLength: func() *int { v := 100; return &v }(),
+						Type:   "string",
+						Format: "email",
+						MinLength: func() *int {
+							v := 5
+							return &v
+						}(),
+						MaxLength: func() *int {
+							v := 100
+							return &v
+						}(),
 					},
 					"number": {
-						Type:    "number",
-						Minimum: func() *float64 { v := 0.0; return &v }(),
-						Maximum: func() *float64 { v := 100.0; return &v }(),
+						Type: "number",
+						Minimum: func() *float64 {
+							v := 0.0
+							return &v
+						}(),
+						Maximum: func() *float64 {
+							v := 100.0
+							return &v
+						}(),
 					},
 				},
 			},
@@ -518,12 +543,15 @@ func TestSchemaToParametersEdgeCases(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
 			result := ToParameters(tt.schema)
 			require.Len(t, result, len(tt.expected))
+
 			for key, expectedValue := range tt.expected {
 				require.NotNil(t, result[key], "Expected parameter %s to exist", key)
 				// Deep comparison would be complex, so we'll check key properties
 				resultParam := result[key].(map[string]any)
+
 				expectedParam := expectedValue.(map[string]any)
 				for propKey, propValue := range expectedParam {
 					require.Equal(t, propValue, resultParam[propKey], "Expected %s.%s", key, propKey)
@@ -560,6 +588,7 @@ func TestNormalize_TypeArray(t *testing.T) {
 			require.Contains(t, variant, "items")
 		}
 	}
+
 	require.Equal(t, "Config value", val["description"])
 }
 

@@ -23,6 +23,7 @@ func (err *Error) Error() string {
 	if err.Title == "" {
 		return err.Message
 	}
+
 	return fmt.Sprintf("%s: %s", err.Title, err.Message)
 }
 
@@ -78,6 +79,7 @@ func (m *ProviderError) Error() string {
 	if m.Title == "" {
 		return m.Message
 	}
+
 	return fmt.Sprintf("%s: %s", m.Title, m.Message)
 }
 
@@ -102,12 +104,15 @@ func (m *ProviderError) IsRetryable() bool {
 	if errors.Is(m.Cause, io.ErrUnexpectedEOF) {
 		return true
 	}
+
 	if IsTransportError(m.Cause) {
 		return true
 	}
+
 	if m.shouldRetryHeader() {
 		return true
 	}
+
 	return m.StatusCode == http.StatusRequestTimeout ||
 		m.StatusCode == http.StatusConflict ||
 		m.StatusCode == http.StatusTooManyRequests ||
@@ -118,12 +123,15 @@ func (m *ProviderError) shouldRetryHeader() bool {
 	if m.ResponseHeaders == nil {
 		return false
 	}
+
 	for k, v := range m.ResponseHeaders {
 		if strings.EqualFold(k, "x-should-retry") {
 			b, _ := strconv.ParseBool(v)
+
 			return b
 		}
 	}
+
 	return false
 }
 
@@ -181,6 +189,7 @@ func matchConnectionLost(msg string) (string, bool) {
 			return lost, true
 		}
 	}
+
 	return "", false
 }
 
@@ -199,9 +208,11 @@ func IsTransportError(err error) bool {
 	if err == nil {
 		return false
 	}
+
 	if _, ok := errors.AsType[http2.StreamError](err); ok {
 		return true
 	}
+
 	if _, ok := errors.AsType[http2.ConnectionError](err); ok {
 		return true
 	}
@@ -213,7 +224,9 @@ func IsTransportError(err error) bool {
 			return true
 		}
 	}
+
 	_, lost := matchConnectionLost(msg)
+
 	return lost
 }
 
@@ -282,11 +295,13 @@ func extractHTTP2ErrorMessage(err error) string {
 	if lost, ok := matchConnectionLost(msg); ok {
 		return strings.TrimPrefix(lost, "http2: ")
 	}
+
 	for _, fragment := range http2TransportErrorFragments {
 		if i := strings.Index(msg, fragment); i != -1 {
 			return cleanHTTP2ErrorMessage(msg[i:])
 		}
 	}
+
 	return msg
 }
 
@@ -296,18 +311,21 @@ func extractHTTP2ErrorMessage(err error) string {
 // "connection error: CODE" collapses to "CODE".
 func cleanHTTP2ErrorMessage(msg string) string {
 	// "stream error: stream ID N; CODE[; cause]".
-	if idx := strings.Index(msg, "; "); idx != -1 {
-		rest := msg[idx+2:]
+	if _, after, ok := strings.Cut(msg, "; "); ok {
+		rest := after
+
 		code, cause, hasCause := strings.Cut(rest, "; ")
 		if hasCause {
 			return fmt.Sprintf("%s (%s)", code, cause)
 		}
+
 		return code
 	}
 	// "connection error: CODE".
 	if _, code, ok := strings.Cut(msg, ": "); ok {
 		return code
 	}
+
 	return msg
 }
 
@@ -320,6 +338,7 @@ func (e *RetryError) Error() string {
 	if err, ok := slice.Last(e.Errors); ok {
 		return fmt.Sprintf("retry error: %v", err)
 	}
+
 	return "retry error: no underlying errors"
 }
 
@@ -327,6 +346,7 @@ func (e RetryError) Unwrap() error {
 	if err, ok := slice.Last(e.Errors); ok {
 		return err
 	}
+
 	return nil
 }
 
@@ -350,14 +370,17 @@ func (e *NoObjectGeneratedError) Error() string {
 	if e.ValidationError != nil {
 		return fmt.Sprintf("object validation failed: %v", e.ValidationError)
 	}
+
 	if e.ParseError != nil {
 		return fmt.Sprintf("failed to parse object: %v", e.ParseError)
 	}
+
 	return "failed to generate object"
 }
 
 // IsNoObjectGeneratedError checks if an error is of type NoObjectGeneratedError.
 func IsNoObjectGeneratedError(err error) bool {
 	_, ok := errors.AsType[*NoObjectGeneratedError](err)
+
 	return ok
 }

@@ -35,7 +35,7 @@ func TestOpenAICompatObjectGeneration(t *testing.T) {
 func TestOpenAICompatibleThinking(t *testing.T) {
 	opts := fantasy.ProviderOptions{
 		openaicompat.Name: &openaicompat.ProviderOptions{
-			ReasoningEffort: openai.ReasoningEffortOption(openai.ReasoningEffortHigh),
+			ReasoningEffort: new(openai.ReasoningEffortHigh),
 		},
 	}
 	testThinking(t, []builderPair{
@@ -48,6 +48,7 @@ func TestOpenAICompatibleThinking(t *testing.T) {
 
 func testOpenAICompatThinking(t *testing.T, result *fantasy.AgentResult) {
 	reasoningContentCount := 0
+
 	for _, step := range result.Steps {
 		for _, msg := range step.Messages {
 			for _, content := range msg.Content {
@@ -57,7 +58,8 @@ func testOpenAICompatThinking(t *testing.T, result *fantasy.AgentResult) {
 			}
 		}
 	}
-	require.Greater(t, reasoningContentCount, 0, "expected reasoning content, got none")
+
+	require.Positive(t, reasoningContentCount, "expected reasoning content, got none")
 }
 
 func builderXAIGrokCodeFast(t *testing.T, r *vcr.Recorder) (fantasy.LanguageModel, error) {
@@ -69,6 +71,7 @@ func builderXAIGrokCodeFast(t *testing.T, r *vcr.Recorder) (fantasy.LanguageMode
 	if err != nil {
 		return nil, err
 	}
+
 	return provider.LanguageModel(t.Context(), "grok-code-fast-1")
 }
 
@@ -81,6 +84,7 @@ func builderXAIGrok4Fast(t *testing.T, r *vcr.Recorder) (fantasy.LanguageModel, 
 	if err != nil {
 		return nil, err
 	}
+
 	return provider.LanguageModel(t.Context(), "grok-4-fast")
 }
 
@@ -93,6 +97,7 @@ func builderXAIGrok3Mini(t *testing.T, r *vcr.Recorder) (fantasy.LanguageModel, 
 	if err != nil {
 		return nil, err
 	}
+
 	return provider.LanguageModel(t.Context(), "grok-3-mini")
 }
 
@@ -105,6 +110,7 @@ func builderZAIGLM47Flash(t *testing.T, r *vcr.Recorder) (fantasy.LanguageModel,
 	if err != nil {
 		return nil, err
 	}
+
 	return provider.LanguageModel(t.Context(), "glm-4.7-flash")
 }
 
@@ -117,6 +123,7 @@ func builderGroq(t *testing.T, r *vcr.Recorder) (fantasy.LanguageModel, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	return provider.LanguageModel(t.Context(), "moonshotai/kimi-k2-instruct-0905")
 }
 
@@ -129,6 +136,7 @@ func builderHuggingFace(t *testing.T, r *vcr.Recorder) (fantasy.LanguageModel, e
 	if err != nil {
 		return nil, err
 	}
+
 	return provider.LanguageModel(t.Context(), "moonshotai/Kimi-K2-Instruct-0905:groq")
 }
 
@@ -140,6 +148,7 @@ func builderLlamaCppGptOss(t *testing.T, r *vcr.Recorder) (fantasy.LanguageModel
 	if err != nil {
 		return nil, err
 	}
+
 	return provider.LanguageModel(t.Context(), "openai/gpt-oss-20b")
 }
 
@@ -152,5 +161,6 @@ func builderAvianKimi(t *testing.T, r *vcr.Recorder) (fantasy.LanguageModel, err
 	if err != nil {
 		return nil, err
 	}
+
 	return provider.LanguageModel(t.Context(), "moonshotai/kimi-k2.5")
 }

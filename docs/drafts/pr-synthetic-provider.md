@@ -1,7 +1,9 @@
 Synthetic (synthetic.new) reaches fantasy today through catwalk as an `openai-compat` provider, and that works — until a subscription quota runs out. The 429 then in play names no retry moment anywhere in its documented body:
 
 ```json
-{"error":"You've exceeded your subscription rate limits. Upgrade, or try again later. You can view your usage at https://synthetic.new/billing"}
+{
+  "error": "You've exceeded your subscription rate limits. Upgrade, or try again later. You can view your usage at https://synthetic.new/billing"
+}
 ```
 
 So a quota-locked session just fails with "too many requests" and the user has no idea when to come back. The renewal moment does exist — `GET /v2/quotas` reports `{"subscription":{"limit":135,"requests":0,"renewsAt":"2025-09-21T14:36:14.288Z"}}` and [is documented](https://dev.synthetic.new/docs/synthetic/quotas) not to count against the very limits it reports — but nothing consults it.

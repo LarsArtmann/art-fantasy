@@ -2,7 +2,8 @@ package openaicompat
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"net/http"
@@ -35,15 +36,15 @@ import (
 // strictMessage mirrors one inbound messages[] entry with raw fields so the
 // validator can distinguish absent/null/empty from a real value.
 type strictMessage struct {
-	Role             string          `json:"role"`
-	Content          json.RawMessage `json:"content"`
-	ToolCalls        json.RawMessage `json:"tool_calls"`
-	ReasoningContent json.RawMessage `json:"reasoning_content"`
+	Role             string         `json:"role"`
+	Content          jsontext.Value `json:"content"`
+	ToolCalls        jsontext.Value `json:"tool_calls"`
+	ReasoningContent jsontext.Value `json:"reasoning_content"`
 }
 
 type strictRequest struct {
 	Stream   bool            `json:"stream"`
-	Tools    json.RawMessage `json:"tools"`
+	Tools    jsontext.Value  `json:"tools"`
 	Messages []strictMessage `json:"messages"`
 }
 
@@ -54,14 +55,17 @@ func (m strictMessage) hasContent() bool {
 	if raw == "" || raw == "null" {
 		return false
 	}
+
 	var s string
 	if err := json.Unmarshal(m.Content, &s); err == nil {
 		return s != ""
 	}
-	var parts []json.RawMessage
+
+	var parts []jsontext.Value
 	if err := json.Unmarshal(m.Content, &parts); err == nil {
 		return len(parts) > 0
 	}
+
 	return true
 }
 
@@ -70,10 +74,12 @@ func (m strictMessage) hasToolCalls() bool {
 	if raw == "" || raw == "null" {
 		return false
 	}
-	var calls []json.RawMessage
+
+	var calls []jsontext.Value
 	if err := json.Unmarshal(m.ToolCalls, &calls); err != nil {
 		return false
 	}
+
 	return len(calls) > 0
 }
 
@@ -82,13 +88,14 @@ func (m strictMessage) hasToolCalls() bool {
 // "no reasoning in this message" and is not accepted as replay.
 func (m strictMessage) hasReasoningField() bool {
 	raw := strings.TrimSpace(string(m.ReasoningContent))
+
 	return raw != "" && raw != "null"
 }
 
 func strictError(w http.ResponseWriter, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusBadRequest)
-	_ = json.NewEncoder(w).Encode(map[string]any{
+	_ = json.MarshalWrite(w, map[string]any{
 		"error": map[string]any{
 			"message": message,
 			"type":    "invalid_request_error",
@@ -104,16 +111,22 @@ func strictError(w http.ResponseWriter, message string) {
 // request body is recorded.
 func serveStrictDeepSeek(t *testing.T, payloads ...string) (*httptest.Server, *[][]byte) {
 	t.Helper()
-	var bodies [][]byte
-	var calls int
+
+	var (
+		bodies [][]byte
+		calls  int
+	)
+
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
 		require.NoError(t, err)
+
 		bodies = append(bodies, body)
 
 		var req strictRequest
 		if err := json.Unmarshal(body, &req); err != nil {
 			strictError(w, "bad request: openai_error")
+
 			return
 		}
 
@@ -123,19 +136,27 @@ func serveStrictDeepSeek(t *testing.T, payloads ...string) (*httptest.Server, *[
 			if m.Role != "assistant" {
 				continue
 			}
+
 			if !m.hasContent() && !m.hasToolCalls() {
 				strictError(w, "Invalid assistant message: content or tool_calls must be set")
+
 				return
 			}
+
 			if toolsPresent && m.hasToolCalls() && !m.hasReasoningField() {
 				strictError(w, "The reasoning_content in the thinking mode must be passed back to the API")
+
 				return
 			}
 		}
 
 		if !req.Stream {
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = fmt.Fprint(w, `{"id":"y","created":1,"model":"deepseek-v4-flash","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"The date is 2026-08-28."},"finish_reason":"stop"}],"usage":{"prompt_tokens":200,"completion_tokens":10,"total_tokens":210}}`)
+			_, _ = fmt.Fprint(
+				w,
+				`{"id":"y","created":1,"model":"deepseek-v4-flash","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"The date is 2026-08-28."},"finish_reason":"stop"}],"usage":{"prompt_tokens":200,"completion_tokens":10,"total_tokens":210}}`,
+			)
+
 			return
 		}
 
@@ -144,17 +165,22 @@ func serveStrictDeepSeek(t *testing.T, payloads ...string) (*httptest.Server, *[
 
 		w.Header().Set("Content-Type", "text/event-stream")
 		rc := http.NewResponseController(w)
+
 		for event := range strings.Lines(payload) {
 			if strings.TrimSpace(event) == "" {
 				continue
 			}
+
 			fmt.Fprintf(w, "data: %s\n\n", strings.TrimSpace(event))
+
 			_ = rc.Flush()
 		}
+
 		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
 		_ = rc.Flush()
 	}))
 	t.Cleanup(srv.Close)
+
 	return srv, &bodies
 }
 
@@ -171,11 +197,13 @@ func TestStrictUpstream_ToolCallLoop(t *testing.T) {
 	require.NoError(t, err)
 
 	var invocations []string
+
 	getDate := fantasy.NewAgentTool(
 		"get_date",
 		"Get the current date.",
 		func(_ context.Context, _ struct{}, _ fantasy.ToolCall) (fantasy.ToolResponse, error) {
 			invocations = append(invocations, "get_date")
+
 			return fantasy.NewTextResponse("2026-08-28"), nil
 		},
 	)
@@ -190,14 +218,18 @@ func TestStrictUpstream_ToolCallLoop(t *testing.T) {
 	// is the replay: the tool-call assistant message must carry the
 	// concatenated reasoning byte-for-byte.
 	require.Len(t, *bodies, 2)
+
 	var second strictRequest
 	require.NoError(t, json.Unmarshal((*bodies)[1], &second))
+
 	var assistant *strictMessage
+
 	for i := range second.Messages {
 		if second.Messages[i].Role == "assistant" {
 			assistant = &second.Messages[i]
 		}
 	}
+
 	require.NotNil(t, assistant, "no assistant message in second request: %s", (*bodies)[1])
 	require.JSONEq(t, `"The user wants the date. I'll call get_date."`, string(assistant.ReasoningContent),
 		"reasoning_content must round-trip byte-for-byte")
@@ -231,12 +263,15 @@ func TestStrictUpstream_CanceledThinkingTurnReplayed(t *testing.T) {
 		"stream must finish; the strict upstream 400s the reasoning-only replay shape")
 
 	require.Len(t, *bodies, 1)
+
 	var req strictRequest
 	require.NoError(t, json.Unmarshal((*bodies)[0], &req))
+
 	for i, m := range req.Messages {
 		if m.Role != "assistant" {
 			continue
 		}
+
 		require.True(t, m.hasContent() || m.hasToolCalls(),
 			"assistant message %d went out with neither content nor tool calls: %s", i, (*bodies)[0])
 	}

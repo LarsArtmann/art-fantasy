@@ -4,9 +4,11 @@ package object
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 
 	"charm.land/fantasy"
 	"charm.land/fantasy/schema"
@@ -31,6 +33,7 @@ func Generate[T any](
 	opts fantasy.ObjectCall,
 ) (*fantasy.ObjectResult[T], error) {
 	var zero T
+
 	s := schema.Generate(reflect.TypeOf(zero))
 	opts.Schema = s
 
@@ -74,6 +77,7 @@ func Stream[T any](
 	opts fantasy.ObjectCall,
 ) (*fantasy.StreamObjectResult[T], error) {
 	var zero T
+
 	s := schema.Generate(reflect.TypeOf(zero))
 	opts.Schema = s
 
@@ -110,6 +114,7 @@ func GenerateWithTool(
 	}
 
 	toolChoice := fantasy.SpecificToolChoice(tool.Name)
+
 	resp, err := model.Generate(ctx, fantasy.Call{
 		Prompt:           call.Prompt,
 		Tools:            []fantasy.Tool{tool},
@@ -132,7 +137,7 @@ func GenerateWithTool(
 	if len(toolCalls) == 0 {
 		return nil, &fantasy.NoObjectGeneratedError{
 			RawText:      resp.Content.Text(),
-			ParseError:   fmt.Errorf("no tool call generated"),
+			ParseError:   errors.New("no tool call generated"),
 			Usage:        resp.Usage,
 			FinishReason: resp.FinishReason,
 		}
@@ -148,10 +153,12 @@ func GenerateWithTool(
 	}
 
 	if err != nil {
-		if nogErr, ok := err.(*fantasy.NoObjectGeneratedError); ok {
+		nogErr := &fantasy.NoObjectGeneratedError{}
+		if errors.As(err, &nogErr) {
 			nogErr.Usage = resp.Usage
 			nogErr.FinishReason = resp.FinishReason
 		}
+
 		return nil, err
 	}
 
@@ -187,15 +194,18 @@ func GenerateWithText(
 	enhancedPrompt := make(fantasy.Prompt, 0, len(call.Prompt)+1)
 
 	hasSystem := false
+
 	for _, msg := range call.Prompt {
 		if msg.Role == fantasy.MessageRoleSystem {
 			hasSystem = true
 			existingText := ""
+
 			if len(msg.Content) > 0 {
 				if textPart, ok := msg.Content[0].(fantasy.TextPart); ok {
 					existingText = textPart.Text
 				}
 			}
+
 			enhancedPrompt = append(enhancedPrompt, fantasy.NewSystemMessage(existingText+"\n\n"+schemaInstruction))
 		} else {
 			enhancedPrompt = append(enhancedPrompt, msg)
@@ -226,7 +236,7 @@ func GenerateWithText(
 	if textContent == "" {
 		return nil, &fantasy.NoObjectGeneratedError{
 			RawText:      "",
-			ParseError:   fmt.Errorf("no text content in response"),
+			ParseError:   errors.New("no text content in response"),
 			Usage:        resp.Usage,
 			FinishReason: resp.FinishReason,
 		}
@@ -240,7 +250,8 @@ func GenerateWithText(
 	}
 
 	if err != nil {
-		if nogErr, ok := err.(*schema.ParseError); ok {
+		nogErr := &schema.ParseError{}
+		if errors.As(err, &nogErr) {
 			return nil, &fantasy.NoObjectGeneratedError{
 				RawText:         nogErr.RawText,
 				ParseError:      nogErr.ParseError,
@@ -249,6 +260,7 @@ func GenerateWithText(
 				FinishReason:    resp.FinishReason,
 			}
 		}
+
 		return nil, err
 	}
 
@@ -288,6 +300,7 @@ func StreamWithTool(
 
 	// Make a streaming Generate call with forced tool choice
 	toolChoice := fantasy.SpecificToolChoice(tool.Name)
+
 	stream, err := model.Stream(ctx, fantasy.Call{
 		Prompt:           call.Prompt,
 		Tools:            []fantasy.Tool{tool},
@@ -308,13 +321,15 @@ func StreamWithTool(
 
 	// Convert the text stream to object stream parts
 	return func(yield func(fantasy.ObjectStreamPart) bool) {
-		var accumulated string
-		var lastParsedObject any
-		var usage fantasy.Usage
-		var finishReason fantasy.FinishReason
-		var warnings []fantasy.CallWarning
-		var providerMetadata fantasy.ProviderMetadata
-		var streamErr error
+		var (
+			accumulated      string
+			lastParsedObject any
+			usage            fantasy.Usage
+			finishReason     fantasy.FinishReason
+			warnings         []fantasy.CallWarning
+			providerMetadata fantasy.ProviderMetadata
+			streamErr        error
+		)
 
 		for part := range stream {
 			switch part.Type {
@@ -332,6 +347,7 @@ func StreamWithTool(
 							}) {
 								return
 							}
+
 							lastParsedObject = obj
 						}
 					}
@@ -350,6 +366,7 @@ func StreamWithTool(
 								}) {
 									return
 								}
+
 								lastParsedObject = obj2
 							}
 						}
@@ -369,6 +386,7 @@ func StreamWithTool(
 							}) {
 								return
 							}
+
 							lastParsedObject = obj
 						}
 					}
@@ -387,6 +405,7 @@ func StreamWithTool(
 								}) {
 									return
 								}
+
 								lastParsedObject = obj2
 							}
 						}
@@ -396,8 +415,10 @@ func StreamWithTool(
 			case fantasy.StreamPartTypeToolCall:
 				toolInput := part.ToolCallInput
 
-				var obj any
-				var err error
+				var (
+					obj any
+					err error
+				)
 				if call.RepairText != nil {
 					obj, err = schema.ParseAndValidateWithRepair(ctx, toolInput, call.Schema, call.RepairText)
 				} else {
@@ -412,6 +433,7 @@ func StreamWithTool(
 						}) {
 							return
 						}
+
 						lastParsedObject = obj
 					}
 				}
@@ -453,7 +475,7 @@ func StreamWithTool(
 				Type: fantasy.ObjectStreamPartTypeError,
 				Error: &fantasy.NoObjectGeneratedError{
 					RawText:      accumulated,
-					ParseError:   fmt.Errorf("no valid object generated in stream"),
+					ParseError:   errors.New("no valid object generated in stream"),
 					Usage:        usage,
 					FinishReason: finishReason,
 				},
@@ -470,6 +492,7 @@ func StreamWithText(
 	call fantasy.ObjectCall,
 ) (fantasy.ObjectStreamResponse, error) {
 	jsonSchemaMap := schema.ToMap(call.Schema)
+
 	jsonSchemaBytes, err := json.Marshal(jsonSchemaMap)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal schema: %w", err)
@@ -484,15 +507,18 @@ func StreamWithText(
 	enhancedPrompt := make(fantasy.Prompt, 0, len(call.Prompt)+1)
 
 	hasSystem := false
+
 	for _, msg := range call.Prompt {
 		if msg.Role == fantasy.MessageRoleSystem {
 			hasSystem = true
 			existingText := ""
+
 			if len(msg.Content) > 0 {
 				if textPart, ok := msg.Content[0].(fantasy.TextPart); ok {
 					existingText = textPart.Text
 				}
 			}
+
 			enhancedPrompt = append(enhancedPrompt, fantasy.NewSystemMessage(existingText+"\n\n"+schemaInstruction))
 		} else {
 			enhancedPrompt = append(enhancedPrompt, msg)
@@ -520,20 +546,22 @@ func StreamWithText(
 	}
 
 	return func(yield func(fantasy.ObjectStreamPart) bool) {
-		var accumulated string
-		var lastParsedObject any
-		var usage fantasy.Usage
-		var finishReason fantasy.FinishReason
-		var warnings []fantasy.CallWarning
-		var providerMetadata fantasy.ProviderMetadata
-		var streamErr error
+		var (
+			accumulated      strings.Builder
+			lastParsedObject any
+			usage            fantasy.Usage
+			finishReason     fantasy.FinishReason
+			warnings         []fantasy.CallWarning
+			providerMetadata fantasy.ProviderMetadata
+			streamErr        error
+		)
 
 		for part := range stream {
 			switch part.Type {
 			case fantasy.StreamPartTypeTextDelta:
-				accumulated += part.Delta
+				accumulated.WriteString(part.Delta)
 
-				obj, state, parseErr := schema.ParsePartialJSON(accumulated)
+				obj, state, parseErr := schema.ParsePartialJSON(accumulated.String())
 
 				if state == schema.ParseStateSuccessful || state == schema.ParseStateRepaired {
 					if err := schema.ValidateAgainstSchema(obj, call.Schema); err == nil {
@@ -544,13 +572,14 @@ func StreamWithText(
 							}) {
 								return
 							}
+
 							lastParsedObject = obj
 						}
 					}
 				}
 
 				if state == schema.ParseStateFailed && call.RepairText != nil {
-					repairedText, repairErr := call.RepairText(ctx, accumulated, parseErr)
+					repairedText, repairErr := call.RepairText(ctx, accumulated.String(), parseErr)
 					if repairErr == nil {
 						obj2, state2, _ := schema.ParsePartialJSON(repairedText)
 						if (state2 == schema.ParseStateSuccessful || state2 == schema.ParseStateRepaired) &&
@@ -562,6 +591,7 @@ func StreamWithText(
 								}) {
 									return
 								}
+
 								lastParsedObject = obj2
 							}
 						}
@@ -604,8 +634,8 @@ func StreamWithText(
 			yield(fantasy.ObjectStreamPart{
 				Type: fantasy.ObjectStreamPartTypeError,
 				Error: &fantasy.NoObjectGeneratedError{
-					RawText:      accumulated,
-					ParseError:   fmt.Errorf("no valid object generated in stream"),
+					RawText:      accumulated.String(),
+					ParseError:   errors.New("no valid object generated in stream"),
 					Usage:        usage,
 					FinishReason: finishReason,
 				},

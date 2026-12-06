@@ -3,7 +3,7 @@ package openai
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -144,6 +144,7 @@ func TestToOpenAiPrompt_UserMessages(t *testing.T) {
 		// Check image part
 		imagePart := content[1].OfImageURL
 		require.NotNil(t, imagePart)
+
 		expectedURL := "data:image/png;base64," + base64.StdEncoding.EncodeToString(imageData)
 		require.Equal(t, expectedURL, imagePart.ImageURL.URL)
 	})
@@ -466,19 +467,19 @@ func TestToOpenAiPrompt_ToolCalls(t *testing.T) {
 		// Check assistant message with tool call
 		assistantMsg := messages[0].OfAssistant
 		require.NotNil(t, assistantMsg)
-		require.Equal(t, "", assistantMsg.Content.OfString.Value)
+		require.Empty(t, assistantMsg.Content.OfString.Value)
 		require.Len(t, assistantMsg.ToolCalls, 1)
 
 		toolCall := assistantMsg.ToolCalls[0].OfFunction
 		require.NotNil(t, toolCall)
 		require.Equal(t, "quux", toolCall.ID)
 		require.Equal(t, "thwomp", toolCall.Function.Name)
-		require.Equal(t, string(inputJSON), toolCall.Function.Arguments)
+		require.JSONEq(t, string(inputJSON), toolCall.Function.Arguments)
 
 		// Check tool message
 		toolMsg := messages[1].OfTool
 		require.NotNil(t, toolMsg)
-		require.Equal(t, string(outputJSON), toolMsg.Content.OfString.Value)
+		require.JSONEq(t, string(outputJSON), toolMsg.Content.OfString.Value)
 		require.Equal(t, "quux", toolMsg.ToolCallID)
 	})
 
@@ -582,7 +583,7 @@ func TestToOpenAiPrompt_AssistantMessages(t *testing.T) {
 		toolCall := assistantMsg.ToolCalls[0].OfFunction
 		require.Equal(t, "call-123", toolCall.ID)
 		require.Equal(t, "search", toolCall.Function.Name)
-		require.Equal(t, string(inputJSON), toolCall.Function.Arguments)
+		require.JSONEq(t, string(inputJSON), toolCall.Function.Arguments)
 	})
 }
 
@@ -725,7 +726,7 @@ func newMockServer() *mockServer {
 		// Parse request body
 		if r.Body != nil {
 			var body map[string]any
-			json.NewDecoder(r.Body).Decode(&body)
+			json.UnmarshalRead(r.Body, &body)
 			call.body = body
 		}
 
@@ -733,7 +734,7 @@ func newMockServer() *mockServer {
 
 		// Return mock response
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(ms.response)
+		json.MarshalWrite(w, ms.response)
 	}))
 
 	return ms
@@ -959,6 +960,7 @@ func TestDoGenerate(t *testing.T) {
 		require.True(t, ok)
 
 		logprobs := openaiMeta.Logprobs
+
 		require.True(t, ok)
 		require.NotNil(t, logprobs)
 	})
@@ -1287,7 +1289,7 @@ func TestDoGenerate(t *testing.T) {
 		require.True(t, ok)
 		require.Equal(t, "call_O17Uplv4lJvD6DVdIvFFeRMw", toolCall.ToolCallID)
 		require.Equal(t, "test-tool", toolCall.ToolName)
-		require.Equal(t, `{"value":"Spark"}`, toolCall.Input)
+		require.JSONEq(t, `{"value":"Spark"}`, toolCall.Input)
 	})
 
 	t.Run("should preserve finish_reason length when tool calls are present", func(t *testing.T) {
@@ -1567,54 +1569,57 @@ func TestDoGenerate(t *testing.T) {
 		require.Equal(t, int64(456), openaiMeta.RejectedPredictionTokens)
 	})
 
-	t.Run("should clear out temperature, top_p, frequency_penalty, presence_penalty for reasoning models", func(t *testing.T) {
-		t.Parallel()
+	t.Run(
+		"should clear out temperature, top_p, frequency_penalty, presence_penalty for reasoning models",
+		func(t *testing.T) {
+			t.Parallel()
 
-		server := newMockServer()
-		defer server.close()
+			server := newMockServer()
+			defer server.close()
 
-		server.prepareJSONResponse(map[string]any{})
+			server.prepareJSONResponse(map[string]any{})
 
-		provider, err := New(
-			WithAPIKey("test-api-key"),
-			WithBaseURL(server.server.URL),
-		)
-		require.NoError(t, err)
-		model, _ := provider.LanguageModel(t.Context(), "o1-preview")
+			provider, err := New(
+				WithAPIKey("test-api-key"),
+				WithBaseURL(server.server.URL),
+			)
+			require.NoError(t, err)
+			model, _ := provider.LanguageModel(t.Context(), "o1-preview")
 
-		result, err := model.Generate(context.Background(), fantasy.Call{
-			Prompt:           testPrompt,
-			Temperature:      &[]float64{0.5}[0],
-			TopP:             &[]float64{0.7}[0],
-			FrequencyPenalty: &[]float64{0.2}[0],
-			PresencePenalty:  &[]float64{0.3}[0],
-		})
+			result, err := model.Generate(context.Background(), fantasy.Call{
+				Prompt:           testPrompt,
+				Temperature:      &[]float64{0.5}[0],
+				TopP:             &[]float64{0.7}[0],
+				FrequencyPenalty: &[]float64{0.2}[0],
+				PresencePenalty:  &[]float64{0.3}[0],
+			})
 
-		require.NoError(t, err)
-		require.Len(t, server.calls, 1)
+			require.NoError(t, err)
+			require.Len(t, server.calls, 1)
 
-		call := server.calls[0]
-		require.Equal(t, "o1-preview", call.body["model"])
+			call := server.calls[0]
+			require.Equal(t, "o1-preview", call.body["model"])
 
-		messages := call.body["messages"].([]any)
-		require.Len(t, messages, 1)
+			messages := call.body["messages"].([]any)
+			require.Len(t, messages, 1)
 
-		message := messages[0].(map[string]any)
-		require.Equal(t, "user", message["role"])
-		require.Equal(t, "Hello", message["content"])
+			message := messages[0].(map[string]any)
+			require.Equal(t, "user", message["role"])
+			require.Equal(t, "Hello", message["content"])
 
-		// These should not be present
-		require.Nil(t, call.body["temperature"])
-		require.Nil(t, call.body["top_p"])
-		require.Nil(t, call.body["frequency_penalty"])
-		require.Nil(t, call.body["presence_penalty"])
+			// These should not be present
+			require.Nil(t, call.body["temperature"])
+			require.Nil(t, call.body["top_p"])
+			require.Nil(t, call.body["frequency_penalty"])
+			require.Nil(t, call.body["presence_penalty"])
 
-		// Should have warnings
-		require.Len(t, result.Warnings, 4)
-		require.Equal(t, fantasy.CallWarningTypeUnsupportedSetting, result.Warnings[0].Type)
-		require.Equal(t, "temperature", result.Warnings[0].Setting)
-		require.Contains(t, result.Warnings[0].Details, "temperature is not supported for reasoning models")
-	})
+			// Should have warnings
+			require.Len(t, result.Warnings, 4)
+			require.Equal(t, fantasy.CallWarningTypeUnsupportedSetting, result.Warnings[0].Type)
+			require.Equal(t, "temperature", result.Warnings[0].Setting)
+			require.Contains(t, result.Warnings[0].Details, "temperature is not supported for reasoning models")
+		},
+	)
 
 	t.Run("should convert maxOutputTokens to max_completion_tokens for reasoning models", func(t *testing.T) {
 		t.Parallel()
@@ -2154,7 +2159,7 @@ func newStreamingMockServer() *streamingMockServer {
 		// Parse request body
 		if r.Body != nil {
 			var body map[string]any
-			json.NewDecoder(r.Body).Decode(&body)
+			json.UnmarshalRead(r.Body, &body)
 			call.body = body
 		}
 
@@ -2172,6 +2177,7 @@ func newStreamingMockServer() *streamingMockServer {
 				if len(parts) == 2 {
 					w.Header().Set(parts[0], parts[1])
 				}
+
 				continue
 			}
 		}
@@ -2183,7 +2189,9 @@ func newStreamingMockServer() *streamingMockServer {
 			if strings.HasPrefix(chunk, "HEADER:") {
 				continue
 			}
+
 			w.Write([]byte(chunk))
+
 			if f, ok := w.(http.Flusher); ok {
 				f.Flush()
 			}
@@ -2356,6 +2364,7 @@ func chatCompletionChunksBeforeFinishReason(chunks []string) []string {
 			return append([]string(nil), chunks[:i]...)
 		}
 	}
+
 	return append([]string(nil), chunks...)
 }
 
@@ -2385,11 +2394,15 @@ func (sms *streamingMockServer) prepareParallelToolStreamResponse() {
 	}
 	chunks := []string{
 		// Tool call 0 (get_weather)
-		chunk(`{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"call_weather","type":"function","function":{"name":"get_weather","arguments":""}}]}`),
+		chunk(
+			`{"role":"assistant","content":null,"tool_calls":[{"index":0,"id":"call_weather","type":"function","function":{"name":"get_weather","arguments":""}}]}`,
+		),
 		chunk(`{"tool_calls":[{"index":0,"function":{"arguments":"{\"city\":"}}]}`),
 		chunk(`{"tool_calls":[{"index":0,"function":{"arguments":"\"NYC\"}"}}]}`),
 		// Tool call 1 (get_time) — appearance of index 1 closes call 0
-		chunk(`{"tool_calls":[{"index":1,"id":"call_time","type":"function","function":{"name":"get_time","arguments":""}}]}`),
+		chunk(
+			`{"tool_calls":[{"index":1,"id":"call_time","type":"function","function":{"name":"get_time","arguments":""}}]}`,
+		),
 		chunk(`{"tool_calls":[{"index":1,"function":{"arguments":"{\"tz\":"}}]}`),
 		chunk(`{"tool_calls":[{"index":1,"function":{"arguments":"\"EST\"}"}}]}`),
 		`data: {"id":"chatcmpl-parallel","object":"chat.completion.chunk","created":1711357598,"model":"gpt-3.5-turbo-0125","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}` + "\n\n",
@@ -2461,10 +2474,12 @@ func collectStreamParts(stream fantasy.StreamResponse) ([]fantasy.StreamPart, er
 		if part.Type == fantasy.StreamPartTypeError {
 			break
 		}
+
 		if part.Type == fantasy.StreamPartTypeFinish {
 			break
 		}
 	}
+
 	return parts, nil
 }
 
@@ -2504,6 +2519,7 @@ func TestChatCompletionsStreamObject_RequiresFinishReasonBeforeFinish(t *testing
 			server.prepareStreamResponse(map[string]any{
 				"content": []string{`{"answer":"hello"}`},
 			})
+
 			if tt.truncate {
 				server.chunks = chatCompletionChunksBeforeFinishReason(server.chunks)
 			}
@@ -2524,6 +2540,7 @@ func TestChatCompletionsStreamObject_RequiresFinishReasonBeforeFinish(t *testing
 			parts := collectObjectStreamParts(stream)
 
 			var objects, finishes, errorParts []fantasy.ObjectStreamPart
+
 			for _, part := range parts {
 				switch part.Type {
 				case fantasy.ObjectStreamPartTypeObject:
@@ -2541,6 +2558,7 @@ func TestChatCompletionsStreamObject_RequiresFinishReasonBeforeFinish(t *testing
 			if tt.wantFinish {
 				require.Len(t, finishes, 1)
 				require.Empty(t, errorParts)
+
 				return
 			}
 
@@ -2589,10 +2607,11 @@ func TestDoStream(t *testing.T) {
 		require.NoError(t, err)
 
 		// Verify stream structure
-		require.True(t, len(parts) >= 4) // text-start, deltas, text-end, finish
+		require.GreaterOrEqual(t, len(parts), 4) // text-start, deltas, text-end, finish
 
 		// Find text parts
 		textStart, textEnd, finish := -1, -1, -1
+
 		var deltas []string
 
 		for i, part := range parts {
@@ -2663,12 +2682,14 @@ func TestDoStream(t *testing.T) {
 
 		// Find tool-related parts
 		toolInputStart, toolInputEnd, toolCall := -1, -1, -1
+
 		var toolDeltas []string
 
 		for i, part := range parts {
 			switch part.Type {
 			case fantasy.StreamPartTypeToolInputStart:
 				toolInputStart = i
+
 				require.Equal(t, "call_O17Uplv4lJvD6DVdIvFFeRMw", part.ID)
 				require.Equal(t, "test-tool", part.ToolCallName)
 			case fantasy.StreamPartTypeToolInputDelta:
@@ -2677,9 +2698,10 @@ func TestDoStream(t *testing.T) {
 				toolInputEnd = i
 			case fantasy.StreamPartTypeToolCall:
 				toolCall = i
+
 				require.Equal(t, "call_O17Uplv4lJvD6DVdIvFFeRMw", part.ID)
 				require.Equal(t, "test-tool", part.ToolCallName)
-				require.Equal(t, `{"value":"Sparkle Day"}`, part.ToolCallInput)
+				require.JSONEq(t, `{"value":"Sparkle Day"}`, part.ToolCallInput)
 			}
 		}
 
@@ -2692,7 +2714,8 @@ func TestDoStream(t *testing.T) {
 		for _, delta := range toolDeltas {
 			fullInput.WriteString(delta)
 		}
-		require.Equal(t, `{"value":"Sparkle Day"}`, fullInput.String())
+
+		require.JSONEq(t, `{"value":"Sparkle Day"}`, fullInput.String())
 	})
 
 	t.Run("should frame parallel tool calls during streaming", func(t *testing.T) {
@@ -2732,6 +2755,7 @@ func TestDoStream(t *testing.T) {
 		ended := map[string]bool{}
 		argsByID := map[string]*strings.Builder{}
 		nameByID := map[string]string{}
+
 		var order []string
 
 		for _, part := range parts {
@@ -2818,9 +2842,10 @@ func TestDoStream(t *testing.T) {
 				}
 			case fantasy.StreamPartTypeToolCall:
 				toolCall = i
+
 				require.Equal(t, "call_mixed", part.ID)
 				require.Equal(t, "test-tool", part.ToolCallName)
-				require.Equal(t, `{"value":"hello"}`, part.ToolCallInput)
+				require.JSONEq(t, `{"value":"hello"}`, part.ToolCallInput)
 			}
 		}
 
@@ -2875,13 +2900,16 @@ func TestDoStream(t *testing.T) {
 			switch part.Type {
 			case fantasy.StreamPartTypeToolInputStart:
 				toolInputStart = i
+
 				require.Equal(t, "call_empty_args", part.ID)
 				require.Equal(t, "test-tool", part.ToolCallName)
 			case fantasy.StreamPartTypeToolInputEnd:
 				toolInputEnd = i
+
 				require.Equal(t, "call_empty_args", part.ID)
 			case fantasy.StreamPartTypeToolCall:
 				toolCall = i
+
 				require.Equal(t, "call_empty_args", part.ID)
 				require.Equal(t, "test-tool", part.ToolCallName)
 				// Empty arguments should be normalized to "{}"
@@ -2933,9 +2961,11 @@ func TestDoStream(t *testing.T) {
 
 		// Find source part
 		var sourcePart *fantasy.StreamPart
+
 		for _, part := range parts {
 			if part.Type == fantasy.StreamPartTypeSource {
 				sourcePart = &part
+
 				break
 			}
 		}
@@ -2972,19 +3002,21 @@ func TestDoStream(t *testing.T) {
 		require.NoError(t, err)
 
 		// Should have error and finish parts
-		require.True(t, len(parts) >= 1)
+		require.GreaterOrEqual(t, len(parts), 1)
 
 		// Find error part
 		var errorPart *fantasy.StreamPart
+
 		for _, part := range parts {
 			if part.Type == fantasy.StreamPartTypeError {
 				errorPart = &part
+
 				break
 			}
 		}
 
 		require.NotNil(t, errorPart)
-		require.NotNil(t, errorPart.Error)
+		require.Error(t, errorPart.Error)
 	})
 
 	t.Run("should send request body", func(t *testing.T) {
@@ -3064,9 +3096,11 @@ func TestDoStream(t *testing.T) {
 
 		// Find finish part
 		var finishPart *fantasy.StreamPart
+
 		for _, part := range parts {
 			if part.Type == fantasy.StreamPartTypeFinish {
 				finishPart = &part
+
 				break
 			}
 		}
@@ -3116,9 +3150,11 @@ func TestDoStream(t *testing.T) {
 
 		// Find finish part
 		var finishPart *fantasy.StreamPart
+
 		for _, part := range parts {
 			if part.Type == fantasy.StreamPartTypeFinish {
 				finishPart = &part
+
 				break
 			}
 		}
@@ -3337,6 +3373,7 @@ func TestDoStream(t *testing.T) {
 
 		// Find text parts
 		var textDeltas []string
+
 		for _, part := range parts {
 			if part.Type == fantasy.StreamPartTypeTextDelta {
 				textDeltas = append(textDeltas, part.Delta)
@@ -3384,9 +3421,11 @@ func TestDoStream(t *testing.T) {
 
 		// Find finish part
 		var finishPart *fantasy.StreamPart
+
 		for _, part := range parts {
 			if part.Type == fantasy.StreamPartTypeFinish {
 				finishPart = &part
+
 				break
 			}
 		}
@@ -3443,22 +3482,28 @@ func TestDoStream(t *testing.T) {
 
 		// Find tool-related parts
 		toolInputStart, toolInputEnd, toolCall := -1, -1, -1
-		var toolDeltas []string
-		var finishPart *fantasy.StreamPart
+
+		var (
+			toolDeltas []string
+			finishPart *fantasy.StreamPart
+		)
 
 		for i, part := range parts {
 			switch part.Type {
 			case fantasy.StreamPartTypeToolInputStart:
 				toolInputStart = i
+
 				require.Equal(t, "call_invalid_json", part.ID)
 				require.Equal(t, "test-tool", part.ToolCallName)
 			case fantasy.StreamPartTypeToolInputDelta:
 				toolDeltas = append(toolDeltas, part.Delta)
 			case fantasy.StreamPartTypeToolInputEnd:
 				toolInputEnd = i
+
 				require.Equal(t, "call_invalid_json", part.ID)
 			case fantasy.StreamPartTypeToolCall:
 				toolCall = i
+
 				require.Equal(t, "call_invalid_json", part.ID)
 				require.Equal(t, "test-tool", part.ToolCallName)
 			case fantasy.StreamPartTypeFinish:
@@ -3475,7 +3520,8 @@ func TestDoStream(t *testing.T) {
 		for _, delta := range toolDeltas {
 			fullInput.WriteString(delta)
 		}
-		require.Equal(t, `{"old_string":"hello\x00world"}`, fullInput.String())
+
+		require.JSONEq(t, `{"old_string":"hello\x00world"}`, fullInput.String())
 
 		// Finish reason is ToolCalls since the tool call was yielded
 		require.NotNil(t, finishPart)
@@ -3511,12 +3557,15 @@ func TestDoStream(t *testing.T) {
 		require.NoError(t, err)
 
 		var errPart *fantasy.StreamPart
+
 		for i, part := range parts {
 			if part.Type == fantasy.StreamPartTypeError {
 				errPart = &parts[i]
 			}
+
 			require.NotEqual(t, fantasy.StreamPartTypeFinish, part.Type)
 		}
+
 		require.NotNil(t, errPart)
 
 		var providerErr *fantasy.ProviderError
@@ -3561,12 +3610,15 @@ func TestDoStream(t *testing.T) {
 		require.NoError(t, err)
 
 		var finish *fantasy.StreamPart
+
 		for i, part := range parts {
 			require.NotEqual(t, fantasy.StreamPartTypeError, part.Type)
+
 			if part.Type == fantasy.StreamPartTypeFinish {
 				finish = &parts[i]
 			}
 		}
+
 		require.NotNil(t, finish)
 		require.Equal(t, fantasy.FinishReasonToolCalls, finish.FinishReason)
 	})
@@ -3606,20 +3658,26 @@ func TestDoStream(t *testing.T) {
 		parts, err := collectStreamParts(stream)
 		require.NoError(t, err)
 
-		var finish *fantasy.StreamPart
-		var hasWarning bool
-		var toolCallCount int
+		var (
+			finish        *fantasy.StreamPart
+			hasWarning    bool
+			toolCallCount int
+		)
+
 		for i, part := range parts {
 			if part.Type == fantasy.StreamPartTypeFinish {
 				finish = &parts[i]
 			}
+
 			if part.Type == fantasy.StreamPartTypeWarnings {
 				hasWarning = true
 			}
+
 			if part.Type == fantasy.StreamPartTypeToolCall {
 				toolCallCount++
 			}
 		}
+
 		require.NotNil(t, finish)
 		require.Equal(t, fantasy.FinishReasonLength, finish.FinishReason)
 		require.True(t, hasWarning, "expected truncation warning")
@@ -4058,11 +4116,13 @@ func TestParseContextTooLargeError(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
 			providerErr := &fantasy.ProviderError{Message: tt.message}
 			parseContextTooLargeError(tt.message, providerErr)
 
 			if tt.wantErr {
 				require.True(t, providerErr.IsContextTooLarge())
+
 				if tt.wantUsed > 0 {
 					require.Equal(t, tt.wantUsed, providerErr.ContextUsedTokens)
 					require.Equal(t, tt.wantMax, providerErr.ContextMaxTokens)
@@ -4082,6 +4142,7 @@ func TestUserAgent(t *testing.T) {
 
 		server := newMockServer()
 		defer server.close()
+
 		server.prepareJSONResponse(map[string]any{})
 
 		p, err := New(WithAPIKey("k"), WithBaseURL(server.server.URL))
@@ -4090,7 +4151,11 @@ func TestUserAgent(t *testing.T) {
 		_, _ = model.Generate(t.Context(), fantasy.Call{Prompt: testPrompt})
 
 		require.Len(t, server.calls, 1)
-		assert.Equal(t, "Charm-Fantasy/"+fantasy.Version+" (https://charm.land/fantasy)", server.calls[0].headers["User-Agent"])
+		assert.Equal(
+			t,
+			"Charm-Fantasy/"+fantasy.Version+" (https://charm.land/fantasy)",
+			server.calls[0].headers["User-Agent"],
+		)
 	})
 
 	t.Run("WithHeaders User-Agent wins over default", func(t *testing.T) {
@@ -4098,9 +4163,14 @@ func TestUserAgent(t *testing.T) {
 
 		server := newMockServer()
 		defer server.close()
+
 		server.prepareJSONResponse(map[string]any{})
 
-		p, err := New(WithAPIKey("k"), WithBaseURL(server.server.URL), WithHeaders(map[string]string{"User-Agent": "custom-from-headers"}))
+		p, err := New(
+			WithAPIKey("k"),
+			WithBaseURL(server.server.URL),
+			WithHeaders(map[string]string{"User-Agent": "custom-from-headers"}),
+		)
 		require.NoError(t, err)
 		model, _ := p.LanguageModel(t.Context(), "gpt-4")
 		_, _ = model.Generate(t.Context(), fantasy.Call{Prompt: testPrompt})
@@ -4114,6 +4184,7 @@ func TestUserAgent(t *testing.T) {
 
 		server := newMockServer()
 		defer server.close()
+
 		server.prepareJSONResponse(map[string]any{})
 
 		p, err := New(
@@ -4135,6 +4206,7 @@ func TestUserAgent(t *testing.T) {
 
 		server := newMockServer()
 		defer server.close()
+
 		server.prepareJSONResponse(map[string]any{})
 
 		p, err := New(
@@ -4158,6 +4230,7 @@ func TestUserAgent(t *testing.T) {
 
 		server := newMockServer()
 		defer server.close()
+
 		server.prepareJSONResponse(map[string]any{})
 
 		p, err := New(
@@ -4178,6 +4251,7 @@ func TestUserAgent(t *testing.T) {
 
 		server := newMockServer()
 		defer server.close()
+
 		server.prepareJSONResponse(map[string]any{})
 
 		p, err := New(
@@ -4200,6 +4274,7 @@ func TestUserAgent(t *testing.T) {
 
 		server := newMockServer()
 		defer server.close()
+
 		server.prepareJSONResponse(map[string]any{})
 
 		p, err := New(
@@ -4278,6 +4353,7 @@ func mockResponsesWebSearchResponse() map[string]any {
 
 func newResponsesProvider(t *testing.T, serverURL string) fantasy.LanguageModel {
 	t.Helper()
+
 	provider, err := New(
 		WithAPIKey("test-api-key"),
 		WithBaseURL(serverURL),
@@ -4286,6 +4362,7 @@ func newResponsesProvider(t *testing.T, serverURL string) fantasy.LanguageModel 
 	require.NoError(t, err)
 	model, err := provider.LanguageModel(context.Background(), "gpt-4.1")
 	require.NoError(t, err)
+
 	return model
 }
 
@@ -4294,6 +4371,7 @@ func TestResponsesGenerate_WebSearchResponse(t *testing.T) {
 
 	server := newMockServer()
 	defer server.close()
+
 	server.response = mockResponsesWebSearchResponse()
 
 	model := newResponsesProvider(t, server.server.URL)
@@ -4313,6 +4391,7 @@ func TestResponsesGenerate_WebSearchResponse(t *testing.T) {
 		toolResults []fantasy.ToolResultContent
 		texts       []fantasy.TextContent
 	)
+
 	for _, c := range resp.Content {
 		switch v := c.(type) {
 		case fantasy.ToolCallContent:
@@ -4369,6 +4448,7 @@ func TestResponsesGenerate_StoreOption(t *testing.T) {
 
 	server := newMockServer()
 	defer server.close()
+
 	server.response = mockResponsesWebSearchResponse()
 
 	model := newResponsesProvider(t, server.server.URL)
@@ -4393,6 +4473,7 @@ func TestResponsesGenerate_PreviousResponseIDOption(t *testing.T) {
 
 	server := newMockServer()
 	defer server.close()
+
 	server.response = mockResponsesWebSearchResponse()
 
 	model := newResponsesProvider(t, server.server.URL)
@@ -4418,6 +4499,7 @@ func TestResponsesGenerate_StateChainingAcrossTurns(t *testing.T) {
 
 	server := newMockServer()
 	defer server.close()
+
 	server.response = map[string]any{
 		"id":     "resp_turn_1",
 		"object": "response",
@@ -4522,6 +4604,7 @@ func TestResponsesGenerate_WebSearchToolInRequest(t *testing.T) {
 
 		server := newMockServer()
 		defer server.close()
+
 		server.response = mockResponsesWebSearchResponse()
 
 		model := newResponsesProvider(t, server.server.URL)
@@ -4546,6 +4629,7 @@ func TestResponsesGenerate_WebSearchToolInRequest(t *testing.T) {
 
 		server := newMockServer()
 		defer server.close()
+
 		server.response = mockResponsesWebSearchResponse()
 
 		model := newResponsesProvider(t, server.server.URL)
@@ -4584,6 +4668,7 @@ func TestResponsesGenerate_WebSearchToolInRequest(t *testing.T) {
 
 		server := newMockServer()
 		defer server.close()
+
 		server.response = mockResponsesWebSearchResponse()
 
 		model := newResponsesProvider(t, server.server.URL)
@@ -4744,14 +4829,35 @@ func TestResponsesStream_RequiresTerminalEventBeforeFinish(t *testing.T) {
 	t.Parallel()
 
 	textChunks := []string{
-		responsesSSEEvent("response.created", `{"type":"response.created","response":{"id":"resp_01","status":"in_progress","output":[]}}`),
-		responsesSSEEvent("response.output_item.added", `{"type":"response.output_item.added","output_index":0,"item":{"id":"msg_01","type":"message","role":"assistant","status":"in_progress","content":[]}}`),
-		responsesSSEEvent("response.content_part.added", `{"type":"response.content_part.added","output_index":0,"content_index":0,"item_id":"msg_01","part":{"type":"output_text","text":""}}`),
-		responsesSSEEvent("response.output_text.delta", `{"type":"response.output_text.delta","output_index":0,"content_index":0,"item_id":"msg_01","delta":"hello"}`),
+		responsesSSEEvent(
+			"response.created",
+			`{"type":"response.created","response":{"id":"resp_01","status":"in_progress","output":[]}}`,
+		),
+		responsesSSEEvent(
+			"response.output_item.added",
+			`{"type":"response.output_item.added","output_index":0,"item":{"id":"msg_01","type":"message","role":"assistant","status":"in_progress","content":[]}}`,
+		),
+		responsesSSEEvent(
+			"response.content_part.added",
+			`{"type":"response.content_part.added","output_index":0,"content_index":0,"item_id":"msg_01","part":{"type":"output_text","text":""}}`,
+		),
+		responsesSSEEvent(
+			"response.output_text.delta",
+			`{"type":"response.output_text.delta","output_index":0,"content_index":0,"item_id":"msg_01","delta":"hello"}`,
+		),
 	}
-	incompleteEvent := responsesSSEEvent("response.incomplete", `{"type":"response.incomplete","response":{"id":"resp_02","status":"incomplete","output":[],"incomplete_details":{"reason":"max_output_tokens"},"usage":{"input_tokens":1,"output_tokens":1,"total_tokens":2}}}`)
-	failedEvent := responsesSSEEvent("response.failed", `{"type":"response.failed","response":{"id":"resp_03","status":"failed","error":{"code":"server_error","message":"boom"},"output":[]}}`)
-	errorEvent := responsesSSEEvent("error", `{"type":"error","message":"stream down","code":"server_error","param":"","sequence_number":1}`)
+	incompleteEvent := responsesSSEEvent(
+		"response.incomplete",
+		`{"type":"response.incomplete","response":{"id":"resp_02","status":"incomplete","output":[],"incomplete_details":{"reason":"max_output_tokens"},"usage":{"input_tokens":1,"output_tokens":1,"total_tokens":2}}}`,
+	)
+	failedEvent := responsesSSEEvent(
+		"response.failed",
+		`{"type":"response.failed","response":{"id":"resp_03","status":"failed","error":{"code":"server_error","message":"boom"},"output":[]}}`,
+	)
+	errorEvent := responsesSSEEvent(
+		"error",
+		`{"type":"error","message":"stream down","code":"server_error","param":"","sequence_number":1}`,
+	)
 
 	tests := []struct {
 		name             string
@@ -4795,6 +4901,7 @@ func TestResponsesStream_RequiresTerminalEventBeforeFinish(t *testing.T) {
 
 			sms := newStreamingMockServer()
 			defer sms.close()
+
 			sms.chunks = tt.chunks
 
 			model := newResponsesProvider(t, sms.server.URL)
@@ -4805,6 +4912,7 @@ func TestResponsesStream_RequiresTerminalEventBeforeFinish(t *testing.T) {
 			require.NoError(t, err)
 
 			var finishes, errorParts []fantasy.StreamPart
+
 			for _, part := range parts {
 				switch part.Type {
 				case fantasy.StreamPartTypeFinish:
@@ -4818,12 +4926,14 @@ func TestResponsesStream_RequiresTerminalEventBeforeFinish(t *testing.T) {
 				require.Len(t, finishes, 1)
 				require.Empty(t, errorParts)
 				require.Equal(t, tt.wantFinishReason, finishes[0].FinishReason)
+
 				return
 			}
 
 			require.Empty(t, finishes)
 			require.Len(t, errorParts, 1)
 			require.Error(t, errorParts[0].Error)
+
 			if tt.wantErrContain != "" {
 				require.Contains(t, errorParts[0].Error.Error(), tt.wantErrContain)
 			}
@@ -4849,12 +4959,27 @@ func TestResponsesStreamObject_RequiresTerminalEventBeforeFinish(t *testing.T) {
 	}
 
 	objectChunks := []string{
-		responsesSSEEvent("response.created", `{"type":"response.created","response":{"id":"resp_obj","status":"in_progress","output":[]}}`),
-		responsesSSEEvent("response.output_text.delta", `{"type":"response.output_text.delta","output_index":0,"content_index":0,"item_id":"msg_obj","delta":"{\"answer\":\"hello\"}"}`),
+		responsesSSEEvent(
+			"response.created",
+			`{"type":"response.created","response":{"id":"resp_obj","status":"in_progress","output":[]}}`,
+		),
+		responsesSSEEvent(
+			"response.output_text.delta",
+			`{"type":"response.output_text.delta","output_index":0,"content_index":0,"item_id":"msg_obj","delta":"{\"answer\":\"hello\"}"}`,
+		),
 	}
-	completedEvent := responsesSSEEvent("response.completed", `{"type":"response.completed","response":{"id":"resp_obj","status":"completed","output":[],"usage":{"input_tokens":1,"output_tokens":1,"total_tokens":2}}}`)
-	failedEvent := responsesSSEEvent("response.failed", `{"type":"response.failed","response":{"id":"resp_failed","status":"failed","error":{"code":"server_error","message":"boom"},"output":[]}}`)
-	errorEvent := responsesSSEEvent("error", `{"type":"error","message":"stream down","code":"server_error","param":"","sequence_number":1}`)
+	completedEvent := responsesSSEEvent(
+		"response.completed",
+		`{"type":"response.completed","response":{"id":"resp_obj","status":"completed","output":[],"usage":{"input_tokens":1,"output_tokens":1,"total_tokens":2}}}`,
+	)
+	failedEvent := responsesSSEEvent(
+		"response.failed",
+		`{"type":"response.failed","response":{"id":"resp_failed","status":"failed","error":{"code":"server_error","message":"boom"},"output":[]}}`,
+	)
+	errorEvent := responsesSSEEvent(
+		"error",
+		`{"type":"error","message":"stream down","code":"server_error","param":"","sequence_number":1}`,
+	)
 
 	tests := []struct {
 		name           string
@@ -4899,6 +5024,7 @@ func TestResponsesStreamObject_RequiresTerminalEventBeforeFinish(t *testing.T) {
 
 			sms := newStreamingMockServer()
 			defer sms.close()
+
 			sms.chunks = tt.chunks
 
 			model := newResponsesProvider(t, sms.server.URL)
@@ -4911,6 +5037,7 @@ func TestResponsesStreamObject_RequiresTerminalEventBeforeFinish(t *testing.T) {
 			parts := collectObjectStreamParts(stream)
 
 			var objects, finishes, errorParts []fantasy.ObjectStreamPart
+
 			for _, part := range parts {
 				switch part.Type {
 				case fantasy.ObjectStreamPartTypeObject:
@@ -4932,12 +5059,14 @@ func TestResponsesStreamObject_RequiresTerminalEventBeforeFinish(t *testing.T) {
 			if tt.wantFinish {
 				require.Len(t, finishes, 1)
 				require.Empty(t, errorParts)
+
 				return
 			}
 
 			require.Empty(t, finishes)
 			require.Len(t, errorParts, 1)
 			require.Error(t, errorParts[0].Error)
+
 			if tt.wantErrContain != "" {
 				require.Contains(t, errorParts[0].Error.Error(), tt.wantErrContain)
 			}
@@ -4960,6 +5089,7 @@ func collectObjectStreamParts(stream fantasy.ObjectStreamResponse) []fantasy.Obj
 	for part := range stream {
 		parts = append(parts, part)
 	}
+
 	return parts
 }
 
@@ -4967,6 +5097,7 @@ func requireNotRetryableUnexpectedEOF(t *testing.T, err error) {
 	t.Helper()
 
 	require.NotErrorIs(t, err, io.ErrUnexpectedEOF)
+
 	if providerErr, ok := errors.AsType[*fantasy.ProviderError](err); ok {
 		require.False(t, providerErr.IsRetryable())
 		require.NotErrorIs(t, providerErr.Cause, io.ErrUnexpectedEOF)
@@ -5006,6 +5137,7 @@ func TestResponsesStream_WebSearchResponse(t *testing.T) {
 
 	sms := newStreamingMockServer()
 	defer sms.close()
+
 	sms.chunks = chunks
 
 	model := newResponsesProvider(t, sms.server.URL)
@@ -5017,8 +5149,10 @@ func TestResponsesStream_WebSearchResponse(t *testing.T) {
 	require.NoError(t, err)
 
 	var parts []fantasy.StreamPart
+
 	stream(func(part fantasy.StreamPart) bool {
 		parts = append(parts, part)
+
 		return true
 	})
 
@@ -5030,6 +5164,7 @@ func TestResponsesStream_WebSearchResponse(t *testing.T) {
 		sources         []fantasy.StreamPart
 		finishes        []fantasy.StreamPart
 	)
+
 	for _, p := range parts {
 		switch p.Type {
 		case fantasy.StreamPartTypeToolInputStart:
@@ -5089,6 +5224,7 @@ func TestResponsesStream_StoreOption(t *testing.T) {
 
 	sms := newStreamingMockServer()
 	defer sms.close()
+
 	sms.chunks = chunks
 
 	model := newResponsesProvider(t, sms.server.URL)
@@ -5122,6 +5258,7 @@ func TestResponsesStream_PreviousResponseIDOption(t *testing.T) {
 
 	sms := newStreamingMockServer()
 	defer sms.close()
+
 	sms.chunks = chunks
 
 	model := newResponsesProvider(t, sms.server.URL)
@@ -5161,6 +5298,7 @@ func TestResponsesStream_TruncatedWithoutResponseCompleted(t *testing.T) {
 
 	sms := newStreamingMockServer()
 	defer sms.close()
+
 	sms.chunks = chunks
 
 	model := newResponsesProvider(t, sms.server.URL)
@@ -5171,18 +5309,23 @@ func TestResponsesStream_TruncatedWithoutResponseCompleted(t *testing.T) {
 	require.NoError(t, err)
 
 	var parts []fantasy.StreamPart
+
 	stream(func(part fantasy.StreamPart) bool {
 		parts = append(parts, part)
+
 		return true
 	})
 
 	var errPart *fantasy.StreamPart
+
 	for i, part := range parts {
 		if part.Type == fantasy.StreamPartTypeError {
 			errPart = &parts[i]
 		}
+
 		require.NotEqual(t, fantasy.StreamPartTypeFinish, part.Type)
 	}
+
 	require.NotNil(t, errPart)
 
 	var providerErr *fantasy.ProviderError
@@ -5196,6 +5339,7 @@ func TestResponsesGenerate_TruncatedToolCalls(t *testing.T) {
 
 	server := newMockServer()
 	defer server.close()
+
 	server.response = map[string]any{
 		"id":     "resp_trunc",
 		"object": "response",
@@ -5235,6 +5379,7 @@ func TestResponsesGenerate_TruncatedToolCalls(t *testing.T) {
 	require.Equal(t, fantasy.FinishReasonLength, resp.FinishReason)
 	require.NotEmpty(t, resp.Warnings)
 	require.Contains(t, resp.Warnings[0].Message, "token limit")
+
 	for _, c := range resp.Content {
 		require.NotEqual(t, fantasy.ContentTypeToolCall, c.GetType(), "truncated tool call should be suppressed")
 	}
@@ -5244,15 +5389,31 @@ func TestResponsesStream_TruncatedToolCalls(t *testing.T) {
 	t.Parallel()
 
 	chunks := []string{
-		responsesSSEEvent("response.created", `{"type":"response.created","response":{"id":"resp_trunc","status":"in_progress","output":[]}}`),
-		responsesSSEEvent("response.output_item.added", `{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc_trunc","call_id":"call_trunc","name":"test-tool","status":"in_progress","arguments":""}}`),
-		responsesSSEEvent("response.function_call_arguments.delta", `{"type":"response.function_call_arguments.delta","output_index":0,"delta":"{\"value\":\"tr"}`),
-		responsesSSEEvent("response.output_item.done", `{"type":"response.output_item.done","output_index":0,"item":{"type":"function_call","id":"fc_trunc","call_id":"call_trunc","name":"test-tool","status":"completed","arguments":"{\"value\":\"tr"}}`),
-		responsesSSEEvent("response.incomplete", `{"type":"response.incomplete","response":{"id":"resp_trunc","status":"incomplete","output":[],"incomplete_details":{"reason":"max_output_tokens"},"usage":{"input_tokens":10,"output_tokens":20,"total_tokens":30}}}`),
+		responsesSSEEvent(
+			"response.created",
+			`{"type":"response.created","response":{"id":"resp_trunc","status":"in_progress","output":[]}}`,
+		),
+		responsesSSEEvent(
+			"response.output_item.added",
+			`{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc_trunc","call_id":"call_trunc","name":"test-tool","status":"in_progress","arguments":""}}`,
+		),
+		responsesSSEEvent(
+			"response.function_call_arguments.delta",
+			`{"type":"response.function_call_arguments.delta","output_index":0,"delta":"{\"value\":\"tr"}`,
+		),
+		responsesSSEEvent(
+			"response.output_item.done",
+			`{"type":"response.output_item.done","output_index":0,"item":{"type":"function_call","id":"fc_trunc","call_id":"call_trunc","name":"test-tool","status":"completed","arguments":"{\"value\":\"tr"}}`,
+		),
+		responsesSSEEvent(
+			"response.incomplete",
+			`{"type":"response.incomplete","response":{"id":"resp_trunc","status":"incomplete","output":[],"incomplete_details":{"reason":"max_output_tokens"},"usage":{"input_tokens":10,"output_tokens":20,"total_tokens":30}}}`,
+		),
 	}
 
 	sms := newStreamingMockServer()
 	defer sms.close()
+
 	sms.chunks = chunks
 
 	model := newResponsesProvider(t, sms.server.URL)
@@ -5270,21 +5431,28 @@ func TestResponsesStream_TruncatedToolCalls(t *testing.T) {
 	require.NoError(t, err)
 
 	var parts []fantasy.StreamPart
+
 	stream(func(part fantasy.StreamPart) bool {
 		parts = append(parts, part)
+
 		return true
 	})
 
-	var finish *fantasy.StreamPart
-	var hasWarning bool
+	var (
+		finish     *fantasy.StreamPart
+		hasWarning bool
+	)
+
 	for i, part := range parts {
 		if part.Type == fantasy.StreamPartTypeFinish {
 			finish = &parts[i]
 		}
+
 		if part.Type == fantasy.StreamPartTypeWarnings {
 			hasWarning = true
 		}
 	}
+
 	require.NotNil(t, finish)
 	require.Equal(t, fantasy.FinishReasonLength, finish.FinishReason)
 	require.True(t, hasWarning, "expected truncation warning")

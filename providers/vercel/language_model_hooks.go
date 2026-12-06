@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"strconv"
 	"strings"
 
 	"charm.land/fantasy"
@@ -24,12 +25,19 @@ type currentReasoningState struct {
 	anthropicSig   string
 }
 
-func languagePrepareModelCall(_ fantasy.LanguageModel, params *openaisdk.ChatCompletionNewParams, call fantasy.Call) ([]fantasy.CallWarning, error) {
+func languagePrepareModelCall(
+	_ fantasy.LanguageModel,
+	params *openaisdk.ChatCompletionNewParams,
+	call fantasy.Call,
+) ([]fantasy.CallWarning, error) {
 	providerOptions := &ProviderOptions{}
 	if v, ok := call.ProviderOptions[Name]; ok {
 		providerOptions, ok = v.(*ProviderOptions)
 		if !ok {
-			return nil, &fantasy.Error{Title: "invalid argument", Message: "vercel provider options should be *vercel.ProviderOptions"}
+			return nil, &fantasy.Error{
+				Title:   "invalid argument",
+				Message: "vercel provider options should be *vercel.ProviderOptions",
+			}
 		}
 	}
 
@@ -41,6 +49,7 @@ func languagePrepareModelCall(_ fantasy.LanguageModel, params *openaisdk.ChatCom
 		if err != nil {
 			return nil, err
 		}
+
 		extraFields["reasoning"] = data
 	}
 
@@ -50,6 +59,7 @@ func languagePrepareModelCall(_ fantasy.LanguageModel, params *openaisdk.ChatCom
 		if err != nil {
 			return nil, err
 		}
+
 		extraFields["providerOptions"] = map[string]any{
 			"gateway": data,
 		}
@@ -61,6 +71,7 @@ func languagePrepareModelCall(_ fantasy.LanguageModel, params *openaisdk.ChatCom
 		if err != nil {
 			return nil, err
 		}
+
 		if gatewayOpts, ok := extraFields["providerOptions"].(map[string]any); ok {
 			gatewayOpts["byok"] = data
 		} else {
@@ -76,15 +87,19 @@ func languagePrepareModelCall(_ fantasy.LanguageModel, params *openaisdk.ChatCom
 	if providerOptions.LogitBias != nil {
 		params.LogitBias = providerOptions.LogitBias
 	}
+
 	if providerOptions.LogProbs != nil {
 		params.Logprobs = param.NewOpt(*providerOptions.LogProbs)
 	}
+
 	if providerOptions.TopLogProbs != nil {
 		params.TopLogprobs = param.NewOpt(*providerOptions.TopLogProbs)
 	}
+
 	if providerOptions.User != nil {
 		params.User = param.NewOpt(*providerOptions.User)
 	}
+
 	if providerOptions.ParallelToolCalls != nil {
 		params.ParallelToolCalls = param.NewOpt(*providerOptions.ParallelToolCalls)
 	}
@@ -96,12 +111,14 @@ func languagePrepareModelCall(_ fantasy.LanguageModel, params *openaisdk.ChatCom
 
 	maps.Copy(extraFields, providerOptions.ExtraBody)
 	params.SetExtraFields(extraFields)
+
 	return nil, nil
 }
 
 func languageModelExtraContent(choice openaisdk.ChatCompletionChoice) []fantasy.Content {
 	content := make([]fantasy.Content, 0)
 	reasoningData := ReasoningData{}
+
 	err := json.Unmarshal([]byte(choice.Message.RawJSON()), &reasoningData)
 	if err != nil {
 		return content
@@ -134,10 +151,13 @@ func languageModelExtraContent(choice openaisdk.ChatCompletionChoice) []fantasy.
 			case "reasoning.encrypted":
 				thinkingBlock.EncryptedContent = &detail.Data
 			}
+
 			if detail.ID != "" {
 				thinkingBlock.ItemID = detail.ID
 			}
+
 			responsesReasoningBlocks[detail.Index] = thinkingBlock
+
 			continue
 		}
 
@@ -163,7 +183,9 @@ func languageModelExtraContent(choice openaisdk.ChatCompletionChoice) []fantasy.
 				thinkingBlock.metadata.Signature = detail.Data
 				thinkingBlock.metadata.ToolID = detail.ID
 			}
+
 			googleReasoningBlocks[detail.Index] = thinkingBlock
+
 			continue
 		}
 
@@ -177,6 +199,7 @@ func languageModelExtraContent(choice openaisdk.ChatCompletionChoice) []fantasy.
 					Signature: detail.Signature,
 				},
 			})
+
 			continue
 		}
 
@@ -192,6 +215,7 @@ func languageModelExtraContent(choice openaisdk.ChatCompletionChoice) []fantasy.
 		if len(block.Summary) == 0 {
 			block.Summary = []string{""}
 		}
+
 		content = append(content, fantasy.ReasoningContent{
 			Text: strings.Join(block.Summary, "\n"),
 			ProviderMetadata: fantasy.ProviderMetadata{
@@ -234,14 +258,20 @@ func extractReasoningContext(ctx map[string]any) *currentReasoningState {
 	if !ok {
 		return nil
 	}
+
 	state, ok := reasoningStarted.(*currentReasoningState)
 	if !ok {
 		return nil
 	}
+
 	return state
 }
 
-func languageModelStreamExtra(chunk openaisdk.ChatCompletionChunk, yield func(fantasy.StreamPart) bool, ctx map[string]any) (map[string]any, bool) {
+func languageModelStreamExtra(
+	chunk openaisdk.ChatCompletionChunk,
+	yield func(fantasy.StreamPart) bool,
+	ctx map[string]any,
+) (map[string]any, bool) {
 	if len(chunk.Choices) == 0 {
 		return ctx, true
 	}
@@ -251,12 +281,14 @@ func languageModelStreamExtra(chunk openaisdk.ChatCompletionChunk, yield func(fa
 	inx := 0
 	choice := chunk.Choices[inx]
 	reasoningData := ReasoningData{}
+
 	err := json.Unmarshal([]byte(choice.Delta.RawJSON()), &reasoningData)
 	if err != nil {
 		yield(fantasy.StreamPart{
 			Type:  fantasy.StreamPartTypeError,
 			Error: &fantasy.Error{Title: "stream error", Message: "error unmarshalling delta", Cause: err},
 		})
+
 		return ctx, false
 	}
 
@@ -267,31 +299,35 @@ func languageModelStreamExtra(chunk openaisdk.ChatCompletionChunk, yield func(fa
 		}
 
 		var metadata fantasy.ProviderMetadata
+
 		currentState = &currentReasoningState{}
 
 		if len(reasoningData.ReasoningDetails) > 0 {
 			detail := reasoningData.ReasoningDetails[0]
 
-			if strings.HasPrefix(detail.Format, "openai-responses") || strings.HasPrefix(detail.Format, "xai-responses") {
+			if strings.HasPrefix(detail.Format, "openai-responses") ||
+				strings.HasPrefix(detail.Format, "xai-responses") {
 				currentState.metadata = &openaipkg.ResponsesReasoningMetadata{
 					Summary: []string{detail.Summary},
 				}
+
 				metadata = fantasy.ProviderMetadata{
 					openaipkg.Name: currentState.metadata,
 				}
 				if detail.Data != "" {
 					shouldContinue := yield(fantasy.StreamPart{
 						Type:             fantasy.StreamPartTypeReasoningStart,
-						ID:               fmt.Sprintf("%d", inx),
+						ID:               strconv.Itoa(inx),
 						Delta:            detail.Summary,
 						ProviderMetadata: metadata,
 					})
 					if !shouldContinue {
 						return ctx, false
 					}
+
 					return ctx, yield(fantasy.StreamPart{
 						Type: fantasy.StreamPartTypeReasoningEnd,
-						ID:   fmt.Sprintf("%d", inx),
+						ID:   strconv.Itoa(inx),
 						ProviderMetadata: fantasy.ProviderMetadata{
 							openaipkg.Name: &openaipkg.ResponsesReasoningMetadata{
 								Summary:          []string{detail.Summary},
@@ -308,13 +344,14 @@ func languageModelStreamExtra(chunk openaisdk.ChatCompletionChunk, yield func(fa
 					ctx[reasoningStartedCtx] = nil
 					if !yield(fantasy.StreamPart{
 						Type: fantasy.StreamPartTypeReasoningStart,
-						ID:   fmt.Sprintf("%d", inx),
+						ID:   strconv.Itoa(inx),
 					}) {
 						return ctx, false
 					}
+
 					return ctx, yield(fantasy.StreamPart{
 						Type: fantasy.StreamPartTypeReasoningEnd,
-						ID:   fmt.Sprintf("%d", inx),
+						ID:   strconv.Itoa(inx),
 						ProviderMetadata: fantasy.ProviderMetadata{
 							google.Name: &google.ReasoningMetadata{
 								Signature: detail.Data,
@@ -323,6 +360,7 @@ func languageModelStreamExtra(chunk openaisdk.ChatCompletionChunk, yield func(fa
 						},
 					})
 				}
+
 				currentState.googleMetadata = &google.ReasoningMetadata{}
 				currentState.googleText = detail.Text
 				metadata = fantasy.ProviderMetadata{
@@ -338,11 +376,12 @@ func languageModelStreamExtra(chunk openaisdk.ChatCompletionChunk, yield func(fa
 		ctx[reasoningStartedCtx] = currentState
 		if !yield(fantasy.StreamPart{
 			Type:             fantasy.StreamPartTypeReasoningStart,
-			ID:               fmt.Sprintf("%d", inx),
+			ID:               strconv.Itoa(inx),
 			ProviderMetadata: metadata,
 		}) {
 			return ctx, false
 		}
+
 		delta := reasoningData.Reasoning
 		if len(reasoningData.ReasoningDetails) > 0 {
 			detail := reasoningData.ReasoningDetails[0]
@@ -357,12 +396,14 @@ func languageModelStreamExtra(chunk openaisdk.ChatCompletionChunk, yield func(fa
 				delta = detail.Text
 			}
 		}
+
 		if delta == "" {
 			return ctx, true
 		}
+
 		return ctx, yield(fantasy.StreamPart{
 			Type:  fantasy.StreamPartTypeReasoningDelta,
-			ID:    fmt.Sprintf("%d", inx),
+			ID:    strconv.Itoa(inx),
 			Delta: delta,
 		})
 	}
@@ -370,11 +411,13 @@ func languageModelStreamExtra(chunk openaisdk.ChatCompletionChunk, yield func(fa
 	if len(reasoningData.ReasoningDetails) == 0 && reasoningData.Reasoning == "" {
 		if choice.Delta.Content != "" || len(choice.Delta.ToolCalls) > 0 {
 			ctx[reasoningStartedCtx] = nil
+
 			return ctx, yield(fantasy.StreamPart{
 				Type: fantasy.StreamPartTypeReasoningEnd,
-				ID:   fmt.Sprintf("%d", inx),
+				ID:   strconv.Itoa(inx),
 			})
 		}
+
 		return ctx, true
 	}
 
@@ -386,15 +429,18 @@ func languageModelStreamExtra(chunk openaisdk.ChatCompletionChunk, yield func(fa
 				currentState.metadata.EncryptedContent = &detail.Data
 				currentState.metadata.ItemID = detail.ID
 				ctx[reasoningStartedCtx] = nil
+
 				return ctx, yield(fantasy.StreamPart{
 					Type: fantasy.StreamPartTypeReasoningEnd,
-					ID:   fmt.Sprintf("%d", inx),
+					ID:   strconv.Itoa(inx),
 					ProviderMetadata: fantasy.ProviderMetadata{
 						openaipkg.Name: currentState.metadata,
 					},
 				})
 			}
+
 			var textDelta string
+
 			if len(currentState.metadata.Summary)-1 >= detail.Index {
 				currentState.metadata.Summary[detail.Index] += detail.Summary
 				textDelta = detail.Summary
@@ -402,10 +448,12 @@ func languageModelStreamExtra(chunk openaisdk.ChatCompletionChunk, yield func(fa
 				currentState.metadata.Summary = append(currentState.metadata.Summary, detail.Summary)
 				textDelta = "\n" + detail.Summary
 			}
+
 			ctx[reasoningStartedCtx] = currentState
+
 			return ctx, yield(fantasy.StreamPart{
 				Type:  fantasy.StreamPartTypeReasoningDelta,
-				ID:    fmt.Sprintf("%d", inx),
+				ID:    strconv.Itoa(inx),
 				Delta: textDelta,
 				ProviderMetadata: fantasy.ProviderMetadata{
 					openaipkg.Name: currentState.metadata,
@@ -420,24 +468,28 @@ func languageModelStreamExtra(chunk openaisdk.ChatCompletionChunk, yield func(fa
 						Signature: detail.Signature,
 					},
 				}
+
 				shouldContinue := yield(fantasy.StreamPart{
 					Type:             fantasy.StreamPartTypeReasoningDelta,
-					ID:               fmt.Sprintf("%d", inx),
+					ID:               strconv.Itoa(inx),
 					Delta:            detail.Text,
 					ProviderMetadata: metadata,
 				})
 				if !shouldContinue {
 					return ctx, false
 				}
+
 				ctx[reasoningStartedCtx] = nil
+
 				return ctx, yield(fantasy.StreamPart{
 					Type: fantasy.StreamPartTypeReasoningEnd,
-					ID:   fmt.Sprintf("%d", inx),
+					ID:   strconv.Itoa(inx),
 				})
 			}
+
 			return ctx, yield(fantasy.StreamPart{
 				Type:  fantasy.StreamPartTypeReasoningDelta,
-				ID:    fmt.Sprintf("%d", inx),
+				ID:    strconv.Itoa(inx),
 				Delta: detail.Text,
 			})
 		}
@@ -446,12 +498,14 @@ func languageModelStreamExtra(chunk openaisdk.ChatCompletionChunk, yield func(fa
 			if detail.Type == "reasoning.text" {
 				currentState.googleText += detail.Text
 				ctx[reasoningStartedCtx] = currentState
+
 				return ctx, yield(fantasy.StreamPart{
 					Type:  fantasy.StreamPartTypeReasoningDelta,
-					ID:    fmt.Sprintf("%d", inx),
+					ID:    strconv.Itoa(inx),
 					Delta: detail.Text,
 				})
 			}
+
 			if detail.Type == "reasoning.encrypted" {
 				currentState.googleMetadata.Signature = detail.Data
 				currentState.googleMetadata.ToolID = detail.ID
@@ -459,9 +513,10 @@ func languageModelStreamExtra(chunk openaisdk.ChatCompletionChunk, yield func(fa
 					google.Name: currentState.googleMetadata,
 				}
 				ctx[reasoningStartedCtx] = nil
+
 				return ctx, yield(fantasy.StreamPart{
 					Type:             fantasy.StreamPartTypeReasoningEnd,
-					ID:               fmt.Sprintf("%d", inx),
+					ID:               strconv.Itoa(inx),
 					ProviderMetadata: metadata,
 				})
 			}
@@ -469,7 +524,7 @@ func languageModelStreamExtra(chunk openaisdk.ChatCompletionChunk, yield func(fa
 
 		return ctx, yield(fantasy.StreamPart{
 			Type:  fantasy.StreamPartTypeReasoningDelta,
-			ID:    fmt.Sprintf("%d", inx),
+			ID:    strconv.Itoa(inx),
 			Delta: detail.Text,
 		})
 	}
@@ -477,7 +532,7 @@ func languageModelStreamExtra(chunk openaisdk.ChatCompletionChunk, yield func(fa
 	if reasoningData.Reasoning != "" {
 		return ctx, yield(fantasy.StreamPart{
 			Type:  fantasy.StreamPartTypeReasoningDelta,
-			ID:    fmt.Sprintf("%d", inx),
+			ID:    strconv.Itoa(inx),
 			Delta: reasoningData.Reasoning,
 		})
 	}
@@ -519,6 +574,7 @@ func languageModelUsage(response openaisdk.ChatCompletion) (fantasy.Usage, fanta
 	reasoning := completionTokenDetails.ReasoningTokens
 	outputTokens := usage.CompletionTokens
 	totalTokens := inputTokens + usage.CompletionTokens + promptTokenDetails.CachedTokens
+
 	if isVertexUpstream(provider) {
 		outputTokens += reasoning
 		totalTokens += reasoning
@@ -535,13 +591,18 @@ func languageModelUsage(response openaisdk.ChatCompletion) (fantasy.Usage, fanta
 	}, providerMetadata
 }
 
-func languageModelStreamUsage(chunk openaisdk.ChatCompletionChunk, _ map[string]any, metadata fantasy.ProviderMetadata) (fantasy.Usage, fantasy.ProviderMetadata) {
+func languageModelStreamUsage(
+	chunk openaisdk.ChatCompletionChunk,
+	_ map[string]any,
+	metadata fantasy.ProviderMetadata,
+) (fantasy.Usage, fantasy.ProviderMetadata) {
 	usage := chunk.Usage
 	if usage.TotalTokens == 0 {
 		return fantasy.Usage{}, nil
 	}
 
 	streamProviderMetadata := &ProviderMetadata{}
+
 	if metadata != nil {
 		if providerMetadata, ok := metadata[Name]; ok {
 			converted, ok := providerMetadata.(*ProviderMetadata)
@@ -565,6 +626,7 @@ func languageModelStreamUsage(chunk openaisdk.ChatCompletionChunk, _ map[string]
 	reasoning := completionTokenDetails.ReasoningTokens
 	outputTokens := usage.CompletionTokens
 	totalTokens := inputTokens + usage.CompletionTokens + promptTokenDetails.CachedTokens
+
 	if isVertexUpstream(provider) {
 		outputTokens += reasoning
 		totalTokens += reasoning
@@ -585,45 +647,59 @@ func languageModelStreamUsage(chunk openaisdk.ChatCompletionChunk, _ map[string]
 	}
 }
 
-func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.ChatCompletionMessageParamUnion, []fantasy.CallWarning) {
-	var messages []openaisdk.ChatCompletionMessageParamUnion
-	var warnings []fantasy.CallWarning
-	var media openaipkg.ToolRunBuffer
+func languageModelToPrompt(
+	prompt fantasy.Prompt,
+	_, model string,
+) ([]openaisdk.ChatCompletionMessageParamUnion, []fantasy.CallWarning) {
+	var (
+		messages []openaisdk.ChatCompletionMessageParamUnion
+		warnings []fantasy.CallWarning
+		media    openaipkg.ToolRunBuffer
+	)
 
 	for _, msg := range prompt {
 		messages = media.Role(msg.Role, messages)
 		switch msg.Role {
 		case fantasy.MessageRoleSystem:
 			var systemPromptParts []string
+
 			for _, c := range msg.Content {
 				if c.GetType() != fantasy.ContentTypeText {
 					warnings = append(warnings, fantasy.CallWarning{
 						Type:    fantasy.CallWarningTypeOther,
 						Message: "system prompt can only have text content",
 					})
+
 					continue
 				}
+
 				textPart, ok := fantasy.AsContentType[fantasy.TextPart](c)
 				if !ok {
 					warnings = append(warnings, fantasy.CallWarning{
 						Type:    fantasy.CallWarningTypeOther,
 						Message: "system prompt text part does not have the right type",
 					})
+
 					continue
 				}
+
 				text := textPart.Text
 				if strings.TrimSpace(text) != "" {
 					systemPromptParts = append(systemPromptParts, textPart.Text)
 				}
 			}
+
 			if len(systemPromptParts) == 0 {
 				warnings = append(warnings, fantasy.CallWarning{
 					Type:    fantasy.CallWarningTypeOther,
 					Message: "system prompt has no text parts",
 				})
+
 				continue
 			}
+
 			systemMsg := openaisdk.SystemMessage(strings.Join(systemPromptParts, "\n"))
+
 			anthropicCache := anthropic.GetCacheControl(msg.ProviderOptions)
 			if anthropicCache != nil {
 				systemMsg.OfSystem.SetExtraFields(map[string]any{
@@ -632,6 +708,7 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 					},
 				})
 			}
+
 			messages = append(messages, systemMsg)
 
 		case fantasy.MessageRoleUser:
@@ -642,9 +719,12 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 						Type:    fantasy.CallWarningTypeOther,
 						Message: "user message text part does not have the right type",
 					})
+
 					continue
 				}
+
 				userMsg := openaisdk.UserMessage(textPart.Text)
+
 				anthropicCache := anthropic.GetCacheControl(msg.ProviderOptions)
 				if anthropicCache != nil {
 					userMsg.OfUser.SetExtraFields(map[string]any{
@@ -653,17 +733,22 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 						},
 					})
 				}
+
 				messages = append(messages, userMsg)
+
 				continue
 			}
 
 			var content []openaisdk.ChatCompletionContentPartUnionParam
+
 			for i, c := range msg.Content {
 				isLastPart := i == len(msg.Content)-1
+
 				cacheControl := anthropic.GetCacheControl(c.Options())
 				if cacheControl == nil && isLastPart {
 					cacheControl = anthropic.GetCacheControl(msg.ProviderOptions)
 				}
+
 				switch c.GetType() {
 				case fantasy.ContentTypeText:
 					textPart, ok := fantasy.AsContentType[fantasy.TextPart](c)
@@ -672,8 +757,10 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 							Type:    fantasy.CallWarningTypeOther,
 							Message: "user message text part does not have the right type",
 						})
+
 						continue
 					}
+
 					part := openaisdk.ChatCompletionContentPartUnionParam{
 						OfText: &openaisdk.ChatCompletionContentPartTextParam{
 							Text: textPart.Text,
@@ -686,6 +773,7 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 							},
 						})
 					}
+
 					content = append(content, part)
 				case fantasy.ContentTypeFile:
 					filePart, ok := fantasy.AsContentType[fantasy.FilePart](c)
@@ -694,18 +782,22 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 							Type:    fantasy.CallWarningTypeOther,
 							Message: "user message file part does not have the right type",
 						})
+
 						continue
 					}
+
 					switch {
 					case strings.HasPrefix(filePart.MediaType, "image/"):
 						base64Encoded := base64.StdEncoding.EncodeToString(filePart.Data)
 						data := "data:" + filePart.MediaType + ";base64," + base64Encoded
 						imageURL := openaisdk.ChatCompletionContentPartImageImageURLParam{URL: data}
+
 						if providerOptions, ok := filePart.ProviderOptions[openaipkg.Name]; ok {
 							if detail, ok := providerOptions.(*openaipkg.ProviderFileOptions); ok {
 								imageURL.Detail = detail.ImageDetail
 							}
 						}
+
 						imageBlock := openaisdk.ChatCompletionContentPartImageParam{ImageURL: imageURL}
 						if cacheControl != nil {
 							imageBlock.SetExtraFields(map[string]any{
@@ -714,10 +806,15 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 								},
 							})
 						}
-						content = append(content, openaisdk.ChatCompletionContentPartUnionParam{OfImageURL: &imageBlock})
+
+						content = append(
+							content,
+							openaisdk.ChatCompletionContentPartUnionParam{OfImageURL: &imageBlock},
+						)
 
 					case filePart.MediaType == "audio/wav":
 						base64Encoded := base64.StdEncoding.EncodeToString(filePart.Data)
+
 						audioBlock := openaisdk.ChatCompletionContentPartInputAudioParam{
 							InputAudio: openaisdk.ChatCompletionContentPartInputAudioInputAudioParam{
 								Data:   base64Encoded,
@@ -731,10 +828,15 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 								},
 							})
 						}
-						content = append(content, openaisdk.ChatCompletionContentPartUnionParam{OfInputAudio: &audioBlock})
+
+						content = append(
+							content,
+							openaisdk.ChatCompletionContentPartUnionParam{OfInputAudio: &audioBlock},
+						)
 
 					case filePart.MediaType == "audio/mpeg" || filePart.MediaType == "audio/mp3":
 						base64Encoded := base64.StdEncoding.EncodeToString(filePart.Data)
+
 						audioBlock := openaisdk.ChatCompletionContentPartInputAudioParam{
 							InputAudio: openaisdk.ChatCompletionContentPartInputAudioInputAudioParam{
 								Data:   base64Encoded,
@@ -748,7 +850,11 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 								},
 							})
 						}
-						content = append(content, openaisdk.ChatCompletionContentPartUnionParam{OfInputAudio: &audioBlock})
+
+						content = append(
+							content,
+							openaisdk.ChatCompletionContentPartUnionParam{OfInputAudio: &audioBlock},
+						)
 
 					case filePart.MediaType == "application/pdf":
 						dataStr := string(filePart.Data)
@@ -765,14 +871,17 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 									},
 								})
 							}
+
 							content = append(content, openaisdk.ChatCompletionContentPartUnionParam{OfFile: &fileBlock})
 						} else {
 							base64Encoded := base64.StdEncoding.EncodeToString(filePart.Data)
 							data := "data:application/pdf;base64," + base64Encoded
+
 							filename := filePart.Filename
 							if filename == "" {
 								filename = fmt.Sprintf("part-%d.pdf", len(content))
 							}
+
 							fileBlock := openaisdk.ChatCompletionContentPartFileParam{
 								File: openaisdk.ChatCompletionContentPartFileFileParam{
 									Filename: param.NewOpt(filename),
@@ -786,6 +895,7 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 									},
 								})
 							}
+
 							content = append(content, openaisdk.ChatCompletionContentPartUnionParam{OfFile: &fileBlock})
 						}
 
@@ -797,13 +907,16 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 					}
 				}
 			}
+
 			if !openaipkg.HasVisibleUserContent(content) {
 				warnings = append(warnings, fantasy.CallWarning{
 					Type:    fantasy.CallWarningTypeOther,
 					Message: "dropping empty user message (contains neither user-facing content nor tool results)",
 				})
+
 				continue
 			}
+
 			messages = append(messages, openaisdk.UserMessage(content))
 
 		case fantasy.MessageRoleAssistant:
@@ -814,9 +927,12 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 						Type:    fantasy.CallWarningTypeOther,
 						Message: "assistant message text part does not have the right type",
 					})
+
 					continue
 				}
+
 				assistantMsg := openaisdk.AssistantMessage(textPart.Text)
+
 				anthropicCache := anthropic.GetCacheControl(msg.ProviderOptions)
 				if anthropicCache != nil {
 					assistantMsg.OfAssistant.SetExtraFields(map[string]any{
@@ -825,19 +941,24 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 						},
 					})
 				}
+
 				messages = append(messages, assistantMsg)
+
 				continue
 			}
 
 			assistantMsg := openaisdk.ChatCompletionAssistantMessageParam{
 				Role: "assistant",
 			}
+
 			for i, c := range msg.Content {
 				isLastPart := i == len(msg.Content)-1
+
 				cacheControl := anthropic.GetCacheControl(c.Options())
 				if cacheControl == nil && isLastPart {
 					cacheControl = anthropic.GetCacheControl(msg.ProviderOptions)
 				}
+
 				switch c.GetType() {
 				case fantasy.ContentTypeText:
 					textPart, ok := fantasy.AsContentType[fantasy.TextPart](c)
@@ -846,11 +967,14 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 							Type:    fantasy.CallWarningTypeOther,
 							Message: "assistant message text part does not have the right type",
 						})
+
 						continue
 					}
+
 					if assistantMsg.Content.OfString.Valid() {
 						textPart.Text = assistantMsg.Content.OfString.Value + "\n" + textPart.Text
 					}
+
 					assistantMsg.Content = openaisdk.ChatCompletionAssistantMessageParamContentUnion{
 						OfString: param.NewOpt(textPart.Text),
 					}
@@ -868,9 +992,12 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 							Type:    fantasy.CallWarningTypeOther,
 							Message: "assistant message reasoning part does not have the right type",
 						})
+
 						continue
 					}
+
 					var reasoningDetails []ReasoningDetail
+
 					switch {
 					case strings.HasPrefix(model, "anthropic/") && reasoningPart.Text != "":
 						metadata := anthropic.GetReasoningMetadata(reasoningPart.Options())
@@ -879,6 +1006,7 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 							if assistantMsg.Content.OfString.Valid() {
 								text = assistantMsg.Content.OfString.Value + "\n" + text
 							}
+
 							assistantMsg.Content = openaisdk.ChatCompletionAssistantMessageParamContentUnion{
 								OfString: param.NewOpt(text),
 							}
@@ -889,8 +1017,10 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 									},
 								})
 							}
+
 							continue
 						}
+
 						reasoningDetails = append(reasoningDetails, ReasoningDetail{
 							Format:    "anthropic-claude-v1",
 							Type:      "reasoning.text",
@@ -911,15 +1041,19 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 							if assistantMsg.Content.OfString.Valid() {
 								text = assistantMsg.Content.OfString.Value + "\n" + text
 							}
+
 							assistantMsg.Content = openaisdk.ChatCompletionAssistantMessageParamContentUnion{
 								OfString: param.NewOpt(text),
 							}
+
 							continue
 						}
+
 						for inx, summary := range metadata.Summary {
 							if summary == "" {
 								continue
 							}
+
 							reasoningDetails = append(reasoningDetails, ReasoningDetail{
 								Type:    "reasoning.summary",
 								Format:  "openai-responses-v1",
@@ -927,6 +1061,7 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 								Index:   inx,
 							})
 						}
+
 						if metadata.EncryptedContent != nil {
 							reasoningDetails = append(reasoningDetails, ReasoningDetail{
 								Type:   "reasoning.encrypted",
@@ -935,6 +1070,7 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 								ID:     metadata.ItemID,
 							})
 						}
+
 						data, _ := json.Marshal(reasoningDetails)
 						reasoningDetailsMap := []map[string]any{}
 						_ = json.Unmarshal(data, &reasoningDetailsMap)
@@ -948,11 +1084,14 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 							if assistantMsg.Content.OfString.Valid() {
 								text = assistantMsg.Content.OfString.Value + "\n" + text
 							}
+
 							assistantMsg.Content = openaisdk.ChatCompletionAssistantMessageParamContentUnion{
 								OfString: param.NewOpt(text),
 							}
+
 							continue
 						}
+
 						if reasoningPart.Text != "" {
 							reasoningDetails = append(reasoningDetails, ReasoningDetail{
 								Type:   "reasoning.text",
@@ -960,6 +1099,7 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 								Text:   reasoningPart.Text,
 							})
 						}
+
 						reasoningDetails = append(reasoningDetails, ReasoningDetail{
 							Type:   "reasoning.encrypted",
 							Format: "google-gemini-v1",
@@ -992,8 +1132,10 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 							Type:    fantasy.CallWarningTypeOther,
 							Message: "assistant message tool part does not have the right type",
 						})
+
 						continue
 					}
+
 					tc := openaisdk.ChatCompletionMessageToolCallUnionParam{
 						OfFunction: &openaisdk.ChatCompletionMessageFunctionToolCallParam{
 							ID:   toolCallPart.ToolCallID,
@@ -1011,16 +1153,20 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 							},
 						})
 					}
+
 					assistantMsg.ToolCalls = append(assistantMsg.ToolCalls, tc)
 				}
 			}
+
 			if !openaipkg.HasVisibleAssistantContent(&assistantMsg) {
 				warnings = append(warnings, fantasy.CallWarning{
 					Type:    fantasy.CallWarningTypeOther,
 					Message: "dropping empty assistant message (contains neither user-facing content nor tool calls)",
 				})
+
 				continue
 			}
+
 			messages = append(messages, openaisdk.ChatCompletionMessageParamUnion{
 				OfAssistant: &assistantMsg,
 			})
@@ -1028,22 +1174,28 @@ func languageModelToPrompt(prompt fantasy.Prompt, _, model string) ([]openaisdk.
 		case fantasy.MessageRoleTool:
 			toolMessages, deferred, toolWarnings := openaipkg.ToolMessages(msg, anthropic.ToolResultCacheType)
 			messages = append(messages, toolMessages...)
+
 			media.Defer(deferred...)
+
 			warnings = append(warnings, toolWarnings...)
 		}
 	}
+
 	return media.Close(messages), warnings
 }
 
 func structToMapJSON(s any) (map[string]any, error) {
 	var result map[string]any
+
 	jsonBytes, err := json.Marshal(s)
 	if err != nil {
 		return nil, err
 	}
+
 	err = json.Unmarshal(jsonBytes, &result)
 	if err != nil {
 		return nil, err
 	}
+
 	return result, nil
 }

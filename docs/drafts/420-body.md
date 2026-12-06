@@ -6,12 +6,12 @@ Stacked on #421, which lands the tests pinning this refactor first; until it mer
 
 At the default the whole repository reports five clones, all of them 150+ token monoliths. Dropping the threshold finds the copies that actually get made, and the tree is clean down to 75:
 
-| threshold (tokens) | findings before this PR | findings now |
-| --- | --- | --- |
-| 150 (golangci default) | 5 | 0 |
-| 100 | 8 | 0 |
-| 75 (this PR) | 19 | 0 |
-| 50 | 89 | 72 |
+| threshold (tokens)     | findings before this PR | findings now |
+| ---------------------- | ----------------------- | ------------ |
+| 150 (golangci default) | 5                       | 0            |
+| 100                    | 8                       | 0            |
+| 75 (this PR)           | 19                      | 0            |
+| 50                     | 89                      | 72           |
 
 The 19 at 75 were 12 real copies plus 7 deliberate similarities, and the ones 150 cannot see are the interesting ones: the end-of-stream emission in `object` (finish part vs `NoObjectGeneratedError`, verbatim in both streamers), the same parse/validate/repair/emit block that openai's two JSON-mode streamers each carried, the two `ToolCallPart`/`ToolResultPart` marshals in `content_json.go`, and the kronk usage fold.
 
@@ -48,4 +48,3 @@ No behavior changes, and that is checked rather than asserted:
 - [ ] I have created a discussion that was approved by a maintainer (for new features).
 
 💘 Generated with Crush
-

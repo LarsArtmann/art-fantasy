@@ -2,9 +2,9 @@ package providertests
 
 import (
 	"cmp"
-	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -31,9 +31,11 @@ func TestGoogleCommon(t *testing.T) {
 	for _, m := range geminiTestModels {
 		pairs = append(pairs, builderPair{m.name, geminiBuilder(m.model), nil, nil})
 	}
+
 	for _, m := range vertexTestModels {
 		pairs = append(pairs, builderPair{m.name, vertexBuilder(m.model), nil, nil})
 	}
+
 	testCommon(t, pairs)
 }
 
@@ -56,16 +58,20 @@ func TestGoogleThinking(t *testing.T) {
 	}
 
 	var pairs []builderPair
+
 	for _, m := range geminiTestModels {
 		if !m.reasoning {
 			continue
 		}
+
 		opts := gemini3Opts
 		if strings.HasPrefix(m.model, "gemini-2") {
 			opts = gemini2Opts
 		}
+
 		pairs = append(pairs, builderPair{m.name, geminiBuilder(m.model), opts, nil})
 	}
+
 	testThinking(t, pairs, testGoogleThinking)
 }
 
@@ -74,6 +80,7 @@ func TestGoogleObjectGeneration(t *testing.T) {
 	for _, m := range geminiTestModels {
 		pairs = append(pairs, builderPair{m.name, geminiBuilder(m.model), nil, nil})
 	}
+
 	testObjectGeneration(t, pairs)
 }
 
@@ -82,6 +89,7 @@ func TestGoogleVertexObjectGeneration(t *testing.T) {
 	for _, m := range vertexTestModels {
 		pairs = append(pairs, builderPair{m.name, vertexBuilder(m.model), nil, nil})
 	}
+
 	testObjectGeneration(t, pairs)
 }
 
@@ -97,14 +105,17 @@ func testGoogleThinking(t *testing.T, result *fantasy.AgentResult) {
 			}
 		}
 	}
-	require.Greater(t, reasoningContentCount, 0)
+
+	require.Positive(t, reasoningContentCount)
 }
 
 func generateIDMock() google.ToolCallIDFunc {
 	id := 0
+
 	return func() string {
 		id++
-		return fmt.Sprintf("%d", id)
+
+		return strconv.Itoa(id)
 	}
 }
 
@@ -118,6 +129,7 @@ func geminiBuilder(model string) builderFunc {
 		if err != nil {
 			return nil, err
 		}
+
 		return provider.LanguageModel(t.Context(), model)
 	}
 }
@@ -133,6 +145,7 @@ func vertexBuilder(model string) builderFunc {
 		if err != nil {
 			return nil, err
 		}
+
 		return provider.LanguageModel(t.Context(), model)
 	}
 }

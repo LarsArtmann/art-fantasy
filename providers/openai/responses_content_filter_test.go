@@ -19,6 +19,7 @@ func TestResponsesGenerate_ContentFilterToolCallsKeepFilterReason(t *testing.T) 
 
 	server := newMockServer()
 	defer server.close()
+
 	server.response = map[string]any{
 		"id":     "resp_filter",
 		"object": "response",
@@ -58,6 +59,7 @@ func TestResponsesGenerate_ContentFilterToolCallsKeepFilterReason(t *testing.T) 
 	require.Equal(t, fantasy.FinishReasonContentFilter, resp.FinishReason)
 	require.NotEmpty(t, resp.Warnings)
 	require.Contains(t, resp.Warnings[0].Message, "arguments may be truncated")
+
 	for _, c := range resp.Content {
 		require.NotEqual(t, fantasy.ContentTypeToolCall, c.GetType(), "truncated tool call should be suppressed")
 	}
@@ -67,15 +69,31 @@ func TestResponsesStream_ContentFilterToolCallsKeepFilterReason(t *testing.T) {
 	t.Parallel()
 
 	chunks := []string{
-		responsesSSEEvent("response.created", `{"type":"response.created","response":{"id":"resp_filter","status":"in_progress","output":[]}}`),
-		responsesSSEEvent("response.output_item.added", `{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc_filter","call_id":"call_filter","name":"test-tool","status":"in_progress","arguments":""}}`),
-		responsesSSEEvent("response.function_call_arguments.delta", `{"type":"response.function_call_arguments.delta","output_index":0,"delta":"{\"value\":\"tr"}`),
-		responsesSSEEvent("response.output_item.done", `{"type":"response.output_item.done","output_index":0,"item":{"type":"function_call","id":"fc_filter","call_id":"call_filter","name":"test-tool","status":"completed","arguments":"{\"value\":\"tr"}}`),
-		responsesSSEEvent("response.incomplete", `{"type":"response.incomplete","response":{"id":"resp_filter","status":"incomplete","output":[],"incomplete_details":{"reason":"content_filter"},"usage":{"input_tokens":10,"output_tokens":20,"total_tokens":30}}}`),
+		responsesSSEEvent(
+			"response.created",
+			`{"type":"response.created","response":{"id":"resp_filter","status":"in_progress","output":[]}}`,
+		),
+		responsesSSEEvent(
+			"response.output_item.added",
+			`{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc_filter","call_id":"call_filter","name":"test-tool","status":"in_progress","arguments":""}}`,
+		),
+		responsesSSEEvent(
+			"response.function_call_arguments.delta",
+			`{"type":"response.function_call_arguments.delta","output_index":0,"delta":"{\"value\":\"tr"}`,
+		),
+		responsesSSEEvent(
+			"response.output_item.done",
+			`{"type":"response.output_item.done","output_index":0,"item":{"type":"function_call","id":"fc_filter","call_id":"call_filter","name":"test-tool","status":"completed","arguments":"{\"value\":\"tr"}}`,
+		),
+		responsesSSEEvent(
+			"response.incomplete",
+			`{"type":"response.incomplete","response":{"id":"resp_filter","status":"incomplete","output":[],"incomplete_details":{"reason":"content_filter"},"usage":{"input_tokens":10,"output_tokens":20,"total_tokens":30}}}`,
+		),
 	}
 
 	sms := newStreamingMockServer()
 	defer sms.close()
+
 	sms.chunks = chunks
 
 	model := newResponsesProvider(t, sms.server.URL)
@@ -93,21 +111,28 @@ func TestResponsesStream_ContentFilterToolCallsKeepFilterReason(t *testing.T) {
 	require.NoError(t, err)
 
 	var parts []fantasy.StreamPart
+
 	stream(func(part fantasy.StreamPart) bool {
 		parts = append(parts, part)
+
 		return true
 	})
 
-	var finish *fantasy.StreamPart
-	var hasWarning bool
+	var (
+		finish     *fantasy.StreamPart
+		hasWarning bool
+	)
+
 	for i, part := range parts {
 		if part.Type == fantasy.StreamPartTypeFinish {
 			finish = &parts[i]
 		}
+
 		if part.Type == fantasy.StreamPartTypeWarnings {
 			hasWarning = true
 		}
 	}
+
 	require.NotNil(t, finish)
 	require.Equal(t, fantasy.FinishReasonContentFilter, finish.FinishReason)
 	require.True(t, hasWarning, "expected truncation warning")

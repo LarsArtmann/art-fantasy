@@ -6,11 +6,11 @@ Scope: THIS session's run (continuation of the rate-limit-deadlines initiative a
 
 ## 0) Self-review questions, answered honestly
 
-1. **What did you forget?** To verify my own rebuild survived: I diagnosed the wipe, rebuilt `art-fantasy/AGENTS.md`, and never checked whether anything committed it. It didn't (still ` M`, 4+ h later). Also forgot to run `date` before naming the 13-10 report, forgot to attach a recommendation when re-flagging Q2, and left two TODO_LIST citations unverified.
+1. **What did you forget?** To verify my own rebuild survived: I diagnosed the wipe, rebuilt `art-fantasy/AGENTS.md`, and never checked whether anything committed it. It didn't (still `M`, 4+ h later). Also forgot to run `date` before naming the 13-10 report, forgot to attach a recommendation when re-flagging Q2, and left two TODO_LIST citations unverified.
 2. **What's stupid that we do anyway?** Maintaining the same fork facts in TWO AGENTS.md files + TODO_LIST + status reports (split brain by design), and trusting an auto-commit daemon that provably isn't running in the checkout where we keep writing memory files.
 3. **What could you have done better?** Reuse the known-good jj template instead of inventing `immutable()`; never pipe verification greps through `head -6`; write memory to the durable clone FIRST, mirror second; verify every evidence citation or mark it UNVERIFIED.
 4. **What can still be improved?** See e) — pointer-only art-fantasy memory, exclude-based local files for jj, date-at-start habit, daemon truth.
-5. **Did I lie to you?** No — but the 13-10 filename timestamp was a guess presented as fact (it *looked* verified), and "art-fantasy carries a rebuilt copy" was true-but-fragile in a way I didn't disclose until checking now. Both corrected in d).
+5. **Did I lie to you?** No — but the 13-10 filename timestamp was a guess presented as fact (it _looked_ verified), and "art-fantasy carries a rebuilt copy" was true-but-fragile in a way I didn't disclose until checking now. Both corrected in d).
 6. **How to be less stupid?** Make durability mechanical (jj-clone-first, excludes) instead of discipline-based ("never push @", "daemon will commit").
 7. **Ghost systems?** No code ghosts this session (no code written). Doc ghost: the global AGENTS.md's auto-commit-daemon claim is false for this checkout — a documented protection that does not exist where we relied on it.
 8. **Scope creep?** No — stayed inside the summary's Exact Next Steps; no new upstream PRs (standing constraint respected).
@@ -34,7 +34,7 @@ Scope: THIS session's run (continuation of the rate-limit-deadlines initiative a
 
 ## b) PARTIALLY DONE
 
-1. **Backlog recovery — 9 of 45 items.** Only the summary's top ~10 were reconstructable; ~36 items died with the 12:33 report. Not recoverable (never pushed/committed anywhere durable). 
+1. **Backlog recovery — 9 of 45 items.** Only the summary's top ~10 were reconstructable; ~36 items died with the 12:33 report. Not recoverable (never pushed/committed anywhere durable).
 2. **TODO_LIST evidence quality — 2 of 9 rows carry unverified citations**: `providers/anthropic/error.go` path (from summary, not re-checked) and the `RetryAtFromHeaders` line number (my `grep | head -6` truncated the match list before it). Effort: S.
 3. **Durability layout — half-fenced.** Canonical files exist in the jj clone, but (i) the art-fantasy copy is UNCOMMITTED and daemon-less (see d), and (ii) the jj AGENTS.md is not auto-loaded for sessions that start in art-fantasy — reachable only via the pointer sentence. Effort: S–M.
 4. **Q2 — re-flagged without a recommendation.** The probe is genuinely blocked (no key on this host) but Discord-vs-email for the Synthetic draft deserved a stated pick (email: referenceable thread, attachable repro). Effort: S.
@@ -52,7 +52,7 @@ Scope: THIS session's run (continuation of the rate-limit-deadlines initiative a
 ## d) TOTALLY FUCKED UP
 
 1. **Fabricated report timestamp.** Wrote `2026-10-24_13-10_*.md` without running `date` — the time in the filename was a guess dressed as a fact. (This report: 17:18 CEST, verified.) Symptomatic of verification laziness, not just cosmetics.
-2. **The auto-commit daemon does not run in art-fantasy — and I re-trusted it within hours of documenting the wipe.** Evidence: my 13:0x AGENTS.md rebuild is still ` M AGENTS.md` at 17:18, last commit 28d60cb (upstream). This also retroactively explains the prior loss: the 12:33 report sat uncommitted because the daemon never came. Severity: memory-loss class, mitigated only by the jj-clone canonicals. Root cause: daemon absent/dead on this host for this checkout — not verifiable from inside the session (g2).
+2. **The auto-commit daemon does not run in art-fantasy — and I re-trusted it within hours of documenting the wipe.** Evidence: my 13:0x AGENTS.md rebuild is still `M AGENTS.md` at 17:18, last commit 28d60cb (upstream). This also retroactively explains the prior loss: the 12:33 report sat uncommitted because the daemon never came. Severity: memory-loss class, mitigated only by the jj-clone canonicals. Root cause: daemon absent/dead on this host for this checkout — not verifiable from inside the session (g2).
 3. **`jj log` template guess `immutable()`** — function doesn't exist in the installed jj; the session summary contained a known-good template. Wasted round trip, pure sloppiness.
 4. **`grep | head -6` truncated my own verification** of `RetryAtFromHeaders`, and I shipped the TODO_LIST row citing it anyway. Verification pipelines must not silently truncate.
 5. **Split brain by design**: full fork-fact copies in two AGENTS.md files with no derived-marker and no sync rule — guaranteed drift. Accepted for durability, badly fenced (see e).
@@ -68,30 +68,30 @@ Scope: THIS session's run (continuation of the rate-limit-deadlines initiative a
 
 ## f) Next tasks (22 real ones — ranked; most already routed in TODO_LIST.md)
 
-| # | Task | Impact | Effort | State |
-|---|------|--------|--------|-------|
-| 1 | Monitor #433/#434 for feedback; respond terse-register when it arrives | Critical | S | standing |
-| 2 | When maintainer asks: post Discussion draft; first locate real PR template via `gh api repos/charmbracelet/fantasy/contents/.github` (tree listing, not path guessing) | Critical | S | blocked |
-| 3 | Apply rebase policy when main moves / any check goes red; weekly check cadence | Critical | S | blocked |
-| 4 | After #433 merges: parser-convergence PR (unify `getRetryDelayInMs` vs `RetryAtFromHeaders`) | High | M | blocked |
-| 5 | After #434 merges: crush bumps fantasy → catwalk switches | High | M | blocked |
-| 6 | Verify the 2 unverified TODO_LIST citations (anthropic error.go, RetryAtFromHeaders line) | Medium | S | new |
-| 7 | Shrink art-fantasy AGENTS.md fork section to pointer/DERIVED (kill split brain) | Medium | S | new |
-| 8 | Investigate `.git/info/exclude` local-memory pattern for jj clone | Medium | S | new |
-| 9 | Record auto-git daemon truth in AGENTS.md after g2 answer | Medium | S | new |
-| 10 | anthropic RetryAt wiring test (go-ahead pending) | Medium | S | parked |
-| 11 | synthetic provider tests: options/enrich/timeout (go-ahead pending) | Medium | M | parked |
-| 12 | RetryError deadline-surfacing audit (go-ahead pending) | Medium | S | parked |
-| 13 | golangci-lint 2.15.0 local install (CI parity) | Low | S | TODO |
-| 14 | rg-hook false-positive fix (host crush config) | Low | S | TODO |
-| 15 | Add UNVERIFIED-marker convention to TODO_LIST evidence columns | Low | S | new |
-| 16 | Crush session-start hook injecting `date` output (kills timestamp guesses) | Low | S | new |
-| 17 | User: send Synthetic draft — recommend EMAIL (referenceable, attachable repro) | High | S | user-only |
-| 18 | User: run 429 probe on key host; update UNVERIFIED Retry-After caveat per result | High | S | user-only |
-| 19 | Revisit ping decision ~2026-10-31 if PRs still unreviewed | Medium | S | scheduled |
-| 20 | Parser-convergence PREP locally in jj (no push) before #433 merges | Medium | M | optional |
-| 21 | ROADMAP: fork-side red-check watchdog (Action or weekly habit) | Medium | M | roadmap |
-| 22 | ROADMAP: provider-agnostic rate-limit docs paragraph once #433 lands | Low | S | roadmap |
+| #  | Task                                                                                                                                                                   | Impact   | Effort | State     |
+| -- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------ | --------- |
+| 1  | Monitor #433/#434 for feedback; respond terse-register when it arrives                                                                                                 | Critical | S      | standing  |
+| 2  | When maintainer asks: post Discussion draft; first locate real PR template via `gh api repos/charmbracelet/fantasy/contents/.github` (tree listing, not path guessing) | Critical | S      | blocked   |
+| 3  | Apply rebase policy when main moves / any check goes red; weekly check cadence                                                                                         | Critical | S      | blocked   |
+| 4  | After #433 merges: parser-convergence PR (unify `getRetryDelayInMs` vs `RetryAtFromHeaders`)                                                                           | High     | M      | blocked   |
+| 5  | After #434 merges: crush bumps fantasy → catwalk switches                                                                                                              | High     | M      | blocked   |
+| 6  | Verify the 2 unverified TODO_LIST citations (anthropic error.go, RetryAtFromHeaders line)                                                                              | Medium   | S      | new       |
+| 7  | Shrink art-fantasy AGENTS.md fork section to pointer/DERIVED (kill split brain)                                                                                        | Medium   | S      | new       |
+| 8  | Investigate `.git/info/exclude` local-memory pattern for jj clone                                                                                                      | Medium   | S      | new       |
+| 9  | Record auto-git daemon truth in AGENTS.md after g2 answer                                                                                                              | Medium   | S      | new       |
+| 10 | anthropic RetryAt wiring test (go-ahead pending)                                                                                                                       | Medium   | S      | parked    |
+| 11 | synthetic provider tests: options/enrich/timeout (go-ahead pending)                                                                                                    | Medium   | M      | parked    |
+| 12 | RetryError deadline-surfacing audit (go-ahead pending)                                                                                                                 | Medium   | S      | parked    |
+| 13 | golangci-lint 2.15.0 local install (CI parity)                                                                                                                         | Low      | S      | TODO      |
+| 14 | rg-hook false-positive fix (host crush config)                                                                                                                         | Low      | S      | TODO      |
+| 15 | Add UNVERIFIED-marker convention to TODO_LIST evidence columns                                                                                                         | Low      | S      | new       |
+| 16 | Crush session-start hook injecting `date` output (kills timestamp guesses)                                                                                             | Low      | S      | new       |
+| 17 | User: send Synthetic draft — recommend EMAIL (referenceable, attachable repro)                                                                                         | High     | S      | user-only |
+| 18 | User: run 429 probe on key host; update UNVERIFIED Retry-After caveat per result                                                                                       | High     | S      | user-only |
+| 19 | Revisit ping decision ~2026-10-31 if PRs still unreviewed                                                                                                              | Medium   | S      | scheduled |
+| 20 | Parser-convergence PREP locally in jj (no push) before #433 merges                                                                                                     | Medium   | M      | optional  |
+| 21 | ROADMAP: fork-side red-check watchdog (Action or weekly habit)                                                                                                         | Medium   | M      | roadmap   |
+| 22 | ROADMAP: provider-agnostic rate-limit docs paragraph once #433 lands                                                                                                   | Low      | S      | roadmap   |
 
 HARVEST note: items 6–9, 15, 16 are NEW this report and not yet in TODO_LIST.md — routed there now (this session's TODO_LIST already covers the rest).
 
@@ -103,4 +103,4 @@ HARVEST note: items 6–9, 15, 16 are NEW this report and not yet in TODO_LIST.m
 
 ---
 
-*Written 2026-10-24 17:18 CEST (verified via `date`). Format: `.md` per explicit user instruction — overrides the status-report skill's HTML default, flagged here and in the closing message per skill contract. Post-report HARVEST applied (6 new rows → TODO_LIST.md). Auto-commit daemon not available; durability via jj auto-snapshot of `@` instead.*
+_Written 2026-10-24 17:18 CEST (verified via `date`). Format: `.md` per explicit user instruction — overrides the status-report skill's HTML default, flagged here and in the closing message per skill contract. Post-report HARVEST applied (6 new rows → TODO_LIST.md). Auto-commit daemon not available; durability via jj auto-snapshot of `@` instead._

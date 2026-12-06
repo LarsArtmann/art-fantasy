@@ -228,6 +228,7 @@ func TestValidatePreviousResponseIDPrompt(t *testing.T) {
 			err := validatePreviousResponseIDPrompt(tt.prompt)
 			if tt.wantErr {
 				require.EqualError(t, err, previousResponseIDHistoryError)
+
 				return
 			}
 
@@ -284,6 +285,7 @@ func testCall(prompt fantasy.Prompt, opts *ResponsesProviderOptions) fantasy.Cal
 			Name: opts,
 		}
 	}
+
 	return call
 }
 

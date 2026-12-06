@@ -43,37 +43,52 @@ type LanguageModelHeaderFunc = func(header http.Header, metadata *ProviderMetada
 type LanguageModelToPromptFunc = func(prompt fantasy.Prompt, provider, model string) ([]openai.ChatCompletionMessageParamUnion, []fantasy.CallWarning)
 
 // DefaultPrepareCallFunc is the default implementation for preparing a call to the language model.
-func DefaultPrepareCallFunc(model fantasy.LanguageModel, params *openai.ChatCompletionNewParams, call fantasy.Call) ([]fantasy.CallWarning, error) {
+func DefaultPrepareCallFunc(
+	model fantasy.LanguageModel,
+	params *openai.ChatCompletionNewParams,
+	call fantasy.Call,
+) ([]fantasy.CallWarning, error) {
 	if call.ProviderOptions == nil {
 		return nil, nil
 	}
+
 	var warnings []fantasy.CallWarning
+
 	providerOptions := &ProviderOptions{}
 	if v, ok := call.ProviderOptions[Name]; ok {
 		providerOptions, ok = v.(*ProviderOptions)
 		if !ok {
-			return nil, &fantasy.Error{Title: "invalid argument", Message: "openai provider options should be *openai.ProviderOptions"}
+			return nil, &fantasy.Error{
+				Title:   "invalid argument",
+				Message: "openai provider options should be *openai.ProviderOptions",
+			}
 		}
 	}
 
 	if providerOptions.LogitBias != nil {
 		params.LogitBias = providerOptions.LogitBias
 	}
+
 	if providerOptions.LogProbs != nil && providerOptions.TopLogProbs != nil {
 		providerOptions.LogProbs = nil
 	}
+
 	if providerOptions.LogProbs != nil {
 		params.Logprobs = param.NewOpt(*providerOptions.LogProbs)
 	}
+
 	if providerOptions.TopLogProbs != nil {
 		params.TopLogprobs = param.NewOpt(*providerOptions.TopLogProbs)
 	}
+
 	if providerOptions.User != nil {
 		params.User = param.NewOpt(*providerOptions.User)
 	}
+
 	if providerOptions.ParallelToolCalls != nil {
 		params.ParallelToolCalls = param.NewOpt(*providerOptions.ParallelToolCalls)
 	}
+
 	if providerOptions.MaxCompletionTokens != nil {
 		params.MaxCompletionTokens = param.NewOpt(*providerOptions.MaxCompletionTokens)
 	}
@@ -81,6 +96,7 @@ func DefaultPrepareCallFunc(model fantasy.LanguageModel, params *openai.ChatComp
 	if providerOptions.TextVerbosity != nil {
 		params.Verbosity = openai.ChatCompletionNewParamsVerbosity(*providerOptions.TextVerbosity)
 	}
+
 	if providerOptions.Prediction != nil {
 		// Convert map[string]any to ChatCompletionPredictionContentParam
 		if content, ok := providerOptions.Prediction["content"]; ok {
@@ -93,25 +109,32 @@ func DefaultPrepareCallFunc(model fantasy.LanguageModel, params *openai.ChatComp
 			}
 		}
 	}
+
 	if providerOptions.Store != nil {
 		params.Store = param.NewOpt(*providerOptions.Store)
 	}
+
 	if providerOptions.Metadata != nil {
 		// Convert map[string]any to map[string]string
 		metadata := make(map[string]string)
+
 		for k, v := range providerOptions.Metadata {
 			if str, ok := v.(string); ok {
 				metadata[k] = str
 			}
 		}
+
 		params.Metadata = metadata
 	}
+
 	if providerOptions.PromptCacheKey != nil {
 		params.PromptCacheKey = param.NewOpt(*providerOptions.PromptCacheKey)
 	}
+
 	if providerOptions.SafetyIdentifier != nil {
 		params.SafetyIdentifier = param.NewOpt(*providerOptions.SafetyIdentifier)
 	}
+
 	if providerOptions.ServiceTier != nil {
 		params.ServiceTier = openai.ChatCompletionNewParamsServiceTier(*providerOptions.ServiceTier)
 	}
@@ -140,22 +163,27 @@ func DefaultPrepareCallFunc(model fantasy.LanguageModel, params *openai.ChatComp
 	if isReasoningModel(model.Model()) {
 		if providerOptions.LogitBias != nil {
 			params.LogitBias = nil
+
 			warnings = append(warnings, fantasy.CallWarning{
 				Type:    fantasy.CallWarningTypeUnsupportedSetting,
 				Setting: "LogitBias",
 				Message: "LogitBias is not supported for reasoning models",
 			})
 		}
+
 		if providerOptions.LogProbs != nil {
 			params.Logprobs = param.Opt[bool]{}
+
 			warnings = append(warnings, fantasy.CallWarning{
 				Type:    fantasy.CallWarningTypeUnsupportedSetting,
 				Setting: "Logprobs",
 				Message: "Logprobs is not supported for reasoning models",
 			})
 		}
+
 		if providerOptions.TopLogProbs != nil {
 			params.TopLogprobs = param.Opt[int64]{}
+
 			warnings = append(warnings, fantasy.CallWarning{
 				Type:    fantasy.CallWarningTypeUnsupportedSetting,
 				Setting: "TopLogprobs",
@@ -163,6 +191,7 @@ func DefaultPrepareCallFunc(model fantasy.LanguageModel, params *openai.ChatComp
 			})
 		}
 	}
+
 	return warnings, nil
 }
 
@@ -198,19 +227,34 @@ func AbnormalFinishWarning(rawFinishReason string, mappedFinishReason fantasy.Fi
 	if rawFinishReason == "" {
 		return nil
 	}
+
 	var message string
+
 	switch mappedFinishReason {
 	case fantasy.FinishReasonLength:
-		message = fmt.Sprintf("the turn ended abnormally (finish_reason %q): the model hit the token limit; the response may be truncated", rawFinishReason)
+		message = fmt.Sprintf(
+			"the turn ended abnormally (finish_reason %q): the model hit the token limit; the response may be truncated",
+			rawFinishReason,
+		)
 	case fantasy.FinishReasonContentFilter:
-		message = fmt.Sprintf("the turn ended abnormally (finish_reason %q): a content filter stopped the model; the response may be incomplete", rawFinishReason)
+		message = fmt.Sprintf(
+			"the turn ended abnormally (finish_reason %q): a content filter stopped the model; the response may be incomplete",
+			rawFinishReason,
+		)
 	case fantasy.FinishReasonError:
-		message = fmt.Sprintf("the turn ended abnormally (finish_reason %q): the provider reported an error; the response may be truncated", rawFinishReason)
+		message = fmt.Sprintf(
+			"the turn ended abnormally (finish_reason %q): the provider reported an error; the response may be truncated",
+			rawFinishReason,
+		)
 	case fantasy.FinishReasonUnknown:
-		message = fmt.Sprintf("the turn ended with an unrecognized finish reason %q; the response may be truncated", rawFinishReason)
+		message = fmt.Sprintf(
+			"the turn ended with an unrecognized finish reason %q; the response may be truncated",
+			rawFinishReason,
+		)
 	default:
 		return nil
 	}
+
 	return &fantasy.CallWarning{
 		Type:            fantasy.CallWarningTypeOther,
 		Message:         message,
@@ -228,6 +272,7 @@ func FoldDisjointReasoning(output, reasoning, total int64) (int64, int64) {
 	if reasoning > output {
 		return output + reasoning, total + reasoning
 	}
+
 	return output, total
 }
 
@@ -249,6 +294,7 @@ func DefaultUsageFunc(response openai.ChatCompletion) (fantasy.Usage, fantasy.Pr
 		if completionTokenDetails.AcceptedPredictionTokens > 0 {
 			providerMetadata.AcceptedPredictionTokens = completionTokenDetails.AcceptedPredictionTokens
 		}
+
 		if completionTokenDetails.RejectedPredictionTokens > 0 {
 			providerMetadata.RejectedPredictionTokens = completionTokenDetails.RejectedPredictionTokens
 		}
@@ -261,6 +307,7 @@ func DefaultUsageFunc(response openai.ChatCompletion) (fantasy.Usage, fantasy.Pr
 		response.Usage.TotalTokens,
 	)
 	providerMetadata.ExtraFields = ExtractExtraFields(response.Usage.JSON.ExtraFields)
+
 	return fantasy.Usage{
 		InputTokens:     inputTokens,
 		OutputTokens:    outputTokens,
@@ -271,11 +318,17 @@ func DefaultUsageFunc(response openai.ChatCompletion) (fantasy.Usage, fantasy.Pr
 }
 
 // DefaultStreamUsageFunc is the default implementation for calculating stream usage.
-func DefaultStreamUsageFunc(chunk openai.ChatCompletionChunk, _ map[string]any, metadata fantasy.ProviderMetadata) (fantasy.Usage, fantasy.ProviderMetadata) {
+func DefaultStreamUsageFunc(
+	chunk openai.ChatCompletionChunk,
+	_ map[string]any,
+	metadata fantasy.ProviderMetadata,
+) (fantasy.Usage, fantasy.ProviderMetadata) {
 	if chunk.Usage.TotalTokens == 0 {
 		return fantasy.Usage{}, nil
 	}
+
 	streamProviderMetadata := &ProviderMetadata{}
+
 	if metadata != nil {
 		if providerMetadata, ok := metadata[Name]; ok {
 			converted, ok := providerMetadata.(*ProviderMetadata)
@@ -307,6 +360,7 @@ func DefaultStreamUsageFunc(chunk openai.ChatCompletionChunk, _ map[string]any, 
 		if completionTokenDetails.AcceptedPredictionTokens > 0 {
 			streamProviderMetadata.AcceptedPredictionTokens = completionTokenDetails.AcceptedPredictionTokens
 		}
+
 		if completionTokenDetails.RejectedPredictionTokens > 0 {
 			streamProviderMetadata.RejectedPredictionTokens = completionTokenDetails.RejectedPredictionTokens
 		}
@@ -320,59 +374,78 @@ func DefaultStreamUsageFunc(chunk openai.ChatCompletionChunk, _ map[string]any, 
 }
 
 // DefaultStreamProviderMetadataFunc is the default implementation for handling stream provider metadata.
-func DefaultStreamProviderMetadataFunc(choice openai.ChatCompletionChoice, metadata fantasy.ProviderMetadata) fantasy.ProviderMetadata {
+func DefaultStreamProviderMetadataFunc(
+	choice openai.ChatCompletionChoice,
+	metadata fantasy.ProviderMetadata,
+) fantasy.ProviderMetadata {
 	if metadata == nil {
 		metadata = fantasy.ProviderMetadata{}
 	}
+
 	streamProviderMetadata, ok := metadata[Name]
 	if !ok {
 		streamProviderMetadata = &ProviderMetadata{}
 	}
+
 	if converted, ok := streamProviderMetadata.(*ProviderMetadata); ok {
 		converted.Logprobs = choice.Logprobs.Content
 		metadata[Name] = converted
 	}
+
 	return metadata
 }
 
 // DefaultToPrompt converts a fantasy prompt to OpenAI format with default handling.
-func DefaultToPrompt(prompt fantasy.Prompt, _, _ string) ([]openai.ChatCompletionMessageParamUnion, []fantasy.CallWarning) {
-	var messages []openai.ChatCompletionMessageParamUnion
-	var warnings []fantasy.CallWarning
-	var media ToolRunBuffer
+func DefaultToPrompt(
+	prompt fantasy.Prompt,
+	_, _ string,
+) ([]openai.ChatCompletionMessageParamUnion, []fantasy.CallWarning) {
+	var (
+		messages []openai.ChatCompletionMessageParamUnion
+		warnings []fantasy.CallWarning
+		media    ToolRunBuffer
+	)
 	for _, msg := range prompt {
 		messages = media.Role(msg.Role, messages)
 		switch msg.Role {
 		case fantasy.MessageRoleSystem:
 			var systemPromptParts []string
+
 			for _, c := range msg.Content {
 				if c.GetType() != fantasy.ContentTypeText {
 					warnings = append(warnings, fantasy.CallWarning{
 						Type:    fantasy.CallWarningTypeOther,
 						Message: "system prompt can only have text content",
 					})
+
 					continue
 				}
+
 				textPart, ok := fantasy.AsContentType[fantasy.TextPart](c)
 				if !ok {
 					warnings = append(warnings, fantasy.CallWarning{
 						Type:    fantasy.CallWarningTypeOther,
 						Message: "system prompt text part does not have the right type",
 					})
+
 					continue
 				}
+
 				text := textPart.Text
 				if strings.TrimSpace(text) != "" {
 					systemPromptParts = append(systemPromptParts, textPart.Text)
 				}
 			}
+
 			if len(systemPromptParts) == 0 {
 				warnings = append(warnings, fantasy.CallWarning{
 					Type:    fantasy.CallWarningTypeOther,
 					Message: "system prompt has no text parts",
 				})
+
 				continue
 			}
+
 			messages = append(messages, openai.SystemMessage(strings.Join(systemPromptParts, "\n")))
 		case fantasy.MessageRoleUser:
 			// simple user message just text content
@@ -383,9 +456,12 @@ func DefaultToPrompt(prompt fantasy.Prompt, _, _ string) ([]openai.ChatCompletio
 						Type:    fantasy.CallWarningTypeOther,
 						Message: "user message text part does not have the right type",
 					})
+
 					continue
 				}
+
 				messages = append(messages, openai.UserMessage(textPart.Text))
+
 				continue
 			}
 			// text content and attachments
@@ -393,6 +469,7 @@ func DefaultToPrompt(prompt fantasy.Prompt, _, _ string) ([]openai.ChatCompletio
 			// TODO: add the supported media types to the language model so we
 			//  can use that to validate the data here.
 			var content []openai.ChatCompletionContentPartUnionParam
+
 			for _, c := range msg.Content {
 				switch c.GetType() {
 				case fantasy.ContentTypeText:
@@ -402,8 +479,10 @@ func DefaultToPrompt(prompt fantasy.Prompt, _, _ string) ([]openai.ChatCompletio
 							Type:    fantasy.CallWarningTypeOther,
 							Message: "user message text part does not have the right type",
 						})
+
 						continue
 					}
+
 					content = append(content, openai.ChatCompletionContentPartUnionParam{
 						OfText: &openai.ChatCompletionContentPartTextParam{
 							Text: textPart.Text,
@@ -416,6 +495,7 @@ func DefaultToPrompt(prompt fantasy.Prompt, _, _ string) ([]openai.ChatCompletio
 							Type:    fantasy.CallWarningTypeOther,
 							Message: "user message file part does not have the right type",
 						})
+
 						continue
 					}
 
@@ -505,13 +585,16 @@ func DefaultToPrompt(prompt fantasy.Prompt, _, _ string) ([]openai.ChatCompletio
 					}
 				}
 			}
+
 			if !HasVisibleUserContent(content) {
 				warnings = append(warnings, fantasy.CallWarning{
 					Type:    fantasy.CallWarningTypeOther,
 					Message: "dropping empty user message (contains neither user-facing content nor tool results)",
 				})
+
 				continue
 			}
+
 			messages = append(messages, openai.UserMessage(content))
 		case fantasy.MessageRoleAssistant:
 			// simple assistant message just text content
@@ -522,14 +605,19 @@ func DefaultToPrompt(prompt fantasy.Prompt, _, _ string) ([]openai.ChatCompletio
 						Type:    fantasy.CallWarningTypeOther,
 						Message: "assistant message text part does not have the right type",
 					})
+
 					continue
 				}
+
 				messages = append(messages, openai.AssistantMessage(textPart.Text))
+
 				continue
 			}
+
 			assistantMsg := openai.ChatCompletionAssistantMessageParam{
 				Role: "assistant",
 			}
+
 			for _, c := range msg.Content {
 				switch c.GetType() {
 				case fantasy.ContentTypeText:
@@ -539,8 +627,10 @@ func DefaultToPrompt(prompt fantasy.Prompt, _, _ string) ([]openai.ChatCompletio
 							Type:    fantasy.CallWarningTypeOther,
 							Message: "assistant message text part does not have the right type",
 						})
+
 						continue
 					}
+
 					assistantMsg.Content = openai.ChatCompletionAssistantMessageParamContentUnion{
 						OfString: param.NewOpt(textPart.Text),
 					}
@@ -551,8 +641,10 @@ func DefaultToPrompt(prompt fantasy.Prompt, _, _ string) ([]openai.ChatCompletio
 							Type:    fantasy.CallWarningTypeOther,
 							Message: "assistant message tool part does not have the right type",
 						})
+
 						continue
 					}
+
 					assistantMsg.ToolCalls = append(assistantMsg.ToolCalls,
 						openai.ChatCompletionMessageToolCallUnionParam{
 							OfFunction: &openai.ChatCompletionMessageFunctionToolCallParam{
@@ -566,23 +658,29 @@ func DefaultToPrompt(prompt fantasy.Prompt, _, _ string) ([]openai.ChatCompletio
 						})
 				}
 			}
+
 			if !HasVisibleAssistantContent(&assistantMsg) {
 				warnings = append(warnings, fantasy.CallWarning{
 					Type:    fantasy.CallWarningTypeOther,
 					Message: "dropping empty assistant message (contains neither user-facing content nor tool calls)",
 				})
+
 				continue
 			}
+
 			messages = append(messages, openai.ChatCompletionMessageParamUnion{
 				OfAssistant: &assistantMsg,
 			})
 		case fantasy.MessageRoleTool:
 			toolMessages, deferred, toolWarnings := ToolMessages(msg, nil)
 			messages = append(messages, toolMessages...)
+
 			media.Defer(deferred...)
+
 			warnings = append(warnings, toolWarnings...)
 		}
 	}
+
 	return media.Close(messages), warnings
 }
 
@@ -595,6 +693,7 @@ func HasVisibleUserContent(content []openai.ChatCompletionContentPartUnionParam)
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -607,8 +706,10 @@ func HasVisibleAssistantContent(msg *openai.ChatCompletionAssistantMessageParam)
 	if !param.IsOmitted(msg.Content.OfString) || len(msg.Content.OfArrayOfContentParts) > 0 {
 		return true
 	}
+
 	if len(msg.ToolCalls) > 0 {
 		return true
 	}
+
 	return false
 }

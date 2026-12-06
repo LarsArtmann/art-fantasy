@@ -32,8 +32,8 @@
 ### What did I forget?
 
 1. **The fork memory is now lying.** `/home/lars/forks/art-fantasy/AGENTS.md` still says the PRs are "rebased onto main 28d60cb0 on 2026-10-24" and lists #421→#420→#422 plus #433/#434 as the open stack. After this session the base is `d68ea452`, the stack membership/order still holds, but the rebase date, the CI approval gate and the resolution decisions are absent. That is a memory-file defect created by this session and not fixed in it.
-2. **I did not check symbol/file collisions between *all* PRs — only between #417 and the #421 stack.** I found and fixed one (both added `object/object_test.go`); I did not run the same collision analysis for #433/#434 against the others (they touch different packages, so risk is low, but "low risk" is not "checked").
-3. **I never simulated merging the six branches together** onto one local revision. Each PR is mergeable *alone*; pairwise semantic conflicts (e.g. #417's `object/object.go` text-path change vs #420's `EmitParsedObject` refactor in the same function area) are unproven either way.
+2. **I did not check symbol/file collisions between _all_ PRs — only between #417 and the #421 stack.** I found and fixed one (both added `object/object_test.go`); I did not run the same collision analysis for #433/#434 against the others (they touch different packages, so risk is low, but "low risk" is not "checked").
+3. **I never simulated merging the six branches together** onto one local revision. Each PR is mergeable _alone_; pairwise semantic conflicts (e.g. #417's `object/object.go` text-path change vs #420's `EmitParsedObject` refactor in the same function area) are unproven either way.
 4. **I left `local-memory` (ozzzwsst) sitting on top of #434's tip** as a child commit. It is local-only and unpushed, so no PR contains it today — but one `jj git push -b push-nsoqquqxynyp` mistake from a future @ would not include it, whereas an `jj git push -c @` would. Structural hazard, not cleaned.
 5. **I did not re-verify the October-era mutation claims** in #421's body ("each test fails when the branch it covers is disabled"). Upstream rewrote the openrouter hooks and the openai tests since; the claim is plausible but stale.
 6. **I did not strip the stale CI evidence lines** from #420/#422 bodies ("`build / build (<os>)` and `lint` pass on CI", "run 38968706300"). Those runs belonged to the pre-rebase commits and are now superseded by runs awaiting approval.
@@ -56,32 +56,32 @@
 
 ## (a) FULLY DONE
 
-| # | Work item | Evidence |
-| --- | --- | --- |
-| 1 | Fetched both remotes; discovered upstream advanced ~40 days (`28d60cb0` → `d68ea452`, 5 minor tags) | `jj git fetch --all-remotes` log |
-| 2 | Rebased all three independent chains onto fresh trunk in one command | `jj rebase -s 'roots(mine() & mutable())' -o main@upstream` → 9 commits |
-| 3 | Resolved **all** conflicts in 8 commits across 8 files | `jj resolve --list -r <tip>` → none, at all six tips |
-| 4 | Kronk conflict (`providers/kronk/language_model.go`): adopted upstream's `toUsage(*model.Usage)` at both call sites and **deleted my `mapUsage` helper** — it was a duplicate of what upstream shipped | build + `go vet ./providers/kronk/`; `mapUsage` gone from the tree |
-| 5 | #422 conflict (`providers/openai/openai_test.go`): upstream removed service-tier gating (flex/priority now pass through for any model), so the old "unsupported tier warns" helper was obsolete; rewrote both subtests around `requireServiceTierPassthrough`, which asserts tier-on-the-wire + no warnings | `go test ./providers/openai/` green; both subtests visible in the run |
-| 6 | #421 conflict (add/add on `providers/openrouter/language_model_hooks_test.go`): took upstream's file verbatim and appended only my reasoning-format test | `go test ./providers/openrouter/` green |
-| 7 | #433 conflicts: merged upstream's new `ProviderError.RequestID` field with my `RetryAt` + `QuotaExhausted`; merged both providers' header handling; concatenated upstream's `TestToProviderErr_CarriesTheRequestID`/`TestToHeaderMap_PreservesLowercasedKeys` with my quota/retry-deadline tests; merged `selfRetryableError` with `TestRetryDeadline` | `go test ./providers/openai/ -run 'TestToProviderErr|TestToHeaderMap'` and `go test . -run TestRetry` green |
-| 8 | Found and fixed a **file collision between two of my own PRs**: #417 and #421 both added `object/object_test.go`; renamed #417's to `object/generate_parse_error_test.go` | `git mv` inside the qurlxnlp change; `go test ./object/` green; symbol audit shows `stubLanguageModel` (#417) vs `scriptedStreamModel` (#421) — no duplicate types |
-| 9 | Re-verified all six branches locally: build, vet, full `go test ./...`, `golangci-lint run` | matrix below |
-| 10 | Pushed all six bookmarks; all six PRs read `MERGEABLE` | `jj git push -b …`; `gh pr view --json mergeable` |
-| 11 | Re-measured every dupl number quoted in the PR bodies against the rebased tree | table below |
-| 12 | Corrected five PR bodies (#417, #420, #421, #422, #433): stale line refs (`language_model.go:984`, `google.go:1056`, `responses_language_model.go:1480`), stale base sha, wrong clone counts, removed the obsolete kronk claim, removed a "Happy to move this to a Discussion first…" offer that violates the no-promised-willingness rule | `gh pr edit --body-file` for each |
-| 13 | Confirmed no conflict markers anywhere at any tip | `rg -l '^<<<<<<< '` → empty |
+| #  | Work item                                                                                                                                                                                                                                                                                                                                              | Evidence                                                                                                                                                           |
+| -- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1  | Fetched both remotes; discovered upstream advanced ~40 days (`28d60cb0` → `d68ea452`, 5 minor tags)                                                                                                                                                                                                                                                    | `jj git fetch --all-remotes` log                                                                                                                                   |
+| 2  | Rebased all three independent chains onto fresh trunk in one command                                                                                                                                                                                                                                                                                   | `jj rebase -s 'roots(mine() & mutable())' -o main@upstream` → 9 commits                                                                                            |
+| 3  | Resolved **all** conflicts in 8 commits across 8 files                                                                                                                                                                                                                                                                                                 | `jj resolve --list -r <tip>` → none, at all six tips                                                                                                               |
+| 4  | Kronk conflict (`providers/kronk/language_model.go`): adopted upstream's `toUsage(*model.Usage)` at both call sites and **deleted my `mapUsage` helper** — it was a duplicate of what upstream shipped                                                                                                                                                 | build + `go vet ./providers/kronk/`; `mapUsage` gone from the tree                                                                                                 |
+| 5  | #422 conflict (`providers/openai/openai_test.go`): upstream removed service-tier gating (flex/priority now pass through for any model), so the old "unsupported tier warns" helper was obsolete; rewrote both subtests around `requireServiceTierPassthrough`, which asserts tier-on-the-wire + no warnings                                            | `go test ./providers/openai/` green; both subtests visible in the run                                                                                              |
+| 6  | #421 conflict (add/add on `providers/openrouter/language_model_hooks_test.go`): took upstream's file verbatim and appended only my reasoning-format test                                                                                                                                                                                               | `go test ./providers/openrouter/` green                                                                                                                            |
+| 7  | #433 conflicts: merged upstream's new `ProviderError.RequestID` field with my `RetryAt` + `QuotaExhausted`; merged both providers' header handling; concatenated upstream's `TestToProviderErr_CarriesTheRequestID`/`TestToHeaderMap_PreservesLowercasedKeys` with my quota/retry-deadline tests; merged `selfRetryableError` with `TestRetryDeadline` | `go test ./providers/openai/ -run 'TestToProviderErr                                                                                                               |
+| 8  | Found and fixed a **file collision between two of my own PRs**: #417 and #421 both added `object/object_test.go`; renamed #417's to `object/generate_parse_error_test.go`                                                                                                                                                                              | `git mv` inside the qurlxnlp change; `go test ./object/` green; symbol audit shows `stubLanguageModel` (#417) vs `scriptedStreamModel` (#421) — no duplicate types |
+| 9  | Re-verified all six branches locally: build, vet, full `go test ./...`, `golangci-lint run`                                                                                                                                                                                                                                                            | matrix below                                                                                                                                                       |
+| 10 | Pushed all six bookmarks; all six PRs read `MERGEABLE`                                                                                                                                                                                                                                                                                                 | `jj git push -b …`; `gh pr view --json mergeable`                                                                                                                  |
+| 11 | Re-measured every dupl number quoted in the PR bodies against the rebased tree                                                                                                                                                                                                                                                                         | table below                                                                                                                                                        |
+| 12 | Corrected five PR bodies (#417, #420, #421, #422, #433): stale line refs (`language_model.go:984`, `google.go:1056`, `responses_language_model.go:1480`), stale base sha, wrong clone counts, removed the obsolete kronk claim, removed a "Happy to move this to a Discussion first…" offer that violates the no-promised-willingness rule             | `gh pr edit --body-file` for each                                                                                                                                  |
+| 13 | Confirmed no conflict markers anywhere at any tip                                                                                                                                                                                                                                                                                                      | `rg -l '^<<<<<<< '` → empty                                                                                                                                        |
 
 ### Verification matrix (per branch tip, after rebase)
 
-| PR | bookmark | change id / commit | build | vet | tests | lint |
-| --- | --- | --- | --- | --- | --- | --- |
-| #417 | object-parse-failure-error-type | qurlxnlpywxx / `e07bd4603e94` | OK | OK | green | 0 issues |
-| #421 | characterization-tests | plmkkmzxttxv / `52ac7402a48c` | OK | OK | green | 0 issues |
-| #420 | enable-dupl-linter | rnwtwryrmnmu / `a04bfcbf7544` | OK | OK | green | 0 issues |
-| #422 | dedupe-test-suites | snplymvmvyno / `e5eeedac677e` | OK | OK | green | 0 issues |
-| #433 | push-xlrnwtqnkpyk | xlrnwtqnkpyk / `5a37a5466b99` | OK | OK | green | 0 issues |
-| #434 | push-nsoqquqxynyp | nsoqquqxynyp / `eb7d9a76f751` | OK | OK | green | 0 issues |
+| PR   | bookmark                        | change id / commit            | build | vet | tests | lint     |
+| ---- | ------------------------------- | ----------------------------- | ----- | --- | ----- | -------- |
+| #417 | object-parse-failure-error-type | qurlxnlpywxx / `e07bd4603e94` | OK    | OK  | green | 0 issues |
+| #421 | characterization-tests          | plmkkmzxttxv / `52ac7402a48c` | OK    | OK  | green | 0 issues |
+| #420 | enable-dupl-linter              | rnwtwryrmnmu / `a04bfcbf7544` | OK    | OK  | green | 0 issues |
+| #422 | dedupe-test-suites              | snplymvmvyno / `e5eeedac677e` | OK    | OK  | green | 0 issues |
+| #433 | push-xlrnwtqnkpyk               | xlrnwtqnkpyk / `5a37a5466b99` | OK    | OK  | green | 0 issues |
+| #434 | push-nsoqquqxynyp               | nsoqquqxynyp / `eb7d9a76f751` | OK    | OK  | green | 0 issues |
 
 "green" = everything except `providers/kronk` (environmental `libffi.so.8` panic, identical on unmodified main; package compiles).
 
@@ -90,47 +90,47 @@
 Production code only (`run.tests: false`):
 
 | threshold | before #420 (`plmkkmzx`) | after #420 (`rnwtwryr`) |
-| --- | --- | --- |
-| 150 | 5 | 0 |
-| 100 | 13 | 0 |
-| 75 | 19 | 0 |
-| 50 | 82 | 70 |
+| --------- | ------------------------ | ----------------------- |
+| 150       | 5                        | 0                       |
+| 100       | 13                       | 0                       |
+| 75        | 19                       | 0                       |
+| 50        | 82                       | 70                      |
 
 The 19 at 75, by file: `content_json.go` 6, `object/object.go` 5, openrouter hooks 4, vercel hooks 2, each openai JSON-mode streamer 1. **No kronk** — upstream's `toUsage` already removed that clone, which is why the body's kronk bullet had to go.
 
 Tests in scope (`run.tests: true`, threshold 75):
 
-| rev | findings |
-| --- | --- |
-| #420 tip (`rnwtwryr`) | 105 |
-| #422 tip (`snplymvm`) | 37 |
+| rev                   | findings |
+| --------------------- | -------- |
+| #420 tip (`rnwtwryr`) | 105      |
+| #422 tip (`snplymvm`) | 37       |
 
 Residual 37 at #422 tip: `jsonrepair` 4, `providers/openai/openai_test.go` 4, `openaicompat/header_test.go` 3, then 2 each in `agent_test.go`, `object/warnings_test.go`, `google/usage_test.go`, `openai/error_test.go`, `openai/tool_result_media_test.go`, three `openaicompat` tests and four `providertests` files, 1 each in `responses_content_filter_test.go` and `providertests/common_test.go`.
 
 ### Diff sizes after rebase (vs `main@upstream`)
 
-| PR | files | +/- |
-| --- | --- | --- |
-| #417 | 7 | +258 / −16 |
-| #421 | 3 | +439 / −0 |
-| #420 (prod only, vs #421 tip) | 7 | +324 / −437 (net −113) |
-| #420 (whole branch vs main) | 10 | +763 / −437 |
-| #422 | 16 | +1096 / −2240 (net −1144) |
-| #433 | 7 | +524 / −12 |
-| #434 | 10 | +1019 / −12 |
+| PR                            | files | +/-                       |
+| ----------------------------- | ----- | ------------------------- |
+| #417                          | 7     | +258 / −16                |
+| #421                          | 3     | +439 / −0                 |
+| #420 (prod only, vs #421 tip) | 7     | +324 / −437 (net −113)    |
+| #420 (whole branch vs main)   | 10    | +763 / −437               |
+| #422                          | 16    | +1096 / −2240 (net −1144) |
+| #433                          | 7     | +524 / −12                |
+| #434                          | 10    | +1019 / −12               |
 
 ---
 
 ## (b) PARTIALLY DONE
 
-| # | Item | State |
-| --- | --- | --- |
-| 1 | "Merge ready" in the full sense | Locally ready, CI-blocked: 12 workflow runs sit in `action_required` and only a maintainer click starts them |
-| 2 | Fork memory update | Not written; `AGENTS.md` in `/home/lars/forks/art-fantasy` still claims the 2026-10-24 rebase onto `28d60cb0` |
-| 3 | PR body accuracy | #417/#420/#421/#422/#433 corrected; **#434 was not touched** (its body looked accurate on read, but its "pass" claims carry the same pre-rebase provenance) |
-| 4 | #422 stacking description | Body says "stacked on #420"; the branch actually forks from #420's *first* commit (kkolworq), so it does not carry `vunvmknp`/`rnwtwryr`. It is honest about the diff, but the stack depth is one commit shallower than the wording implies |
-| 5 | Cross-PR collision audit | Done for #417 vs #421 (one real collision found and fixed); not done systematically for every pair |
-| 6 | `providers/kronk` test coverage on this host | Compiles, cannot run (`libffi.so.8`); no provisioning attempt made |
+| # | Item                                         | State                                                                                                                                                                                                                                       |
+| - | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 | "Merge ready" in the full sense              | Locally ready, CI-blocked: 12 workflow runs sit in `action_required` and only a maintainer click starts them                                                                                                                                |
+| 2 | Fork memory update                           | Not written; `AGENTS.md` in `/home/lars/forks/art-fantasy` still claims the 2026-10-24 rebase onto `28d60cb0`                                                                                                                               |
+| 3 | PR body accuracy                             | #417/#420/#421/#422/#433 corrected; **#434 was not touched** (its body looked accurate on read, but its "pass" claims carry the same pre-rebase provenance)                                                                                 |
+| 4 | #422 stacking description                    | Body says "stacked on #420"; the branch actually forks from #420's _first_ commit (kkolworq), so it does not carry `vunvmknp`/`rnwtwryr`. It is honest about the diff, but the stack depth is one commit shallower than the wording implies |
+| 5 | Cross-PR collision audit                     | Done for #417 vs #421 (one real collision found and fixed); not done systematically for every pair                                                                                                                                          |
+| 6 | `providers/kronk` test coverage on this host | Compiles, cannot run (`libffi.so.8`); no provisioning attempt made                                                                                                                                                                          |
 
 ---
 
@@ -153,21 +153,21 @@ Residual 37 at #422 tip: `jsonrepair` 4, `providers/openai/openai_test.go` 4, `o
 
 Nothing irrecoverable happened. Honest list of what qualifies, ranked:
 
-| # | What | Damage | Status |
-| --- | --- | --- | --- |
-| 1 | Two wasted measurement passes — a dupl config that did not reproduce the branch's own rules (wrong 22/13/3 numbers), and a `go test ./...` run that raced a `jj edit` revision switch and reported conflict-marker syntax errors | ~15 minutes, zero artifact damage; both results discarded and redone properly | Fixed by re-running |
-| 2 | The first post-rebase push shipped PR bodies whose numbers no longer matched their diffs (kronk `mapUsage` claim, 100-token row, 103→69, −450 lines, "CI passes") | Reviewers would have caught wrong arithmetic in a PR that claims measured rigor | Fixed in the body pass |
-| 3 | `local-memory` (a docs-only commit) is a child of #434's tip | Unpushed, so no PR contains it; a careless `jj git push -c @` would sweep it into the synthetic-provider PR | Open hazard |
-| 4 | Fork memory (`AGENTS.md`) still asserts a false rebase date and omits today's decisions | Future sessions would rebase against a stale picture and re-derive what is already known | Open |
+| # | What                                                                                                                                                                                                                             | Damage                                                                                                      | Status                 |
+| - | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------- |
+| 1 | Two wasted measurement passes — a dupl config that did not reproduce the branch's own rules (wrong 22/13/3 numbers), and a `go test ./...` run that raced a `jj edit` revision switch and reported conflict-marker syntax errors | ~15 minutes, zero artifact damage; both results discarded and redone properly                               | Fixed by re-running    |
+| 2 | The first post-rebase push shipped PR bodies whose numbers no longer matched their diffs (kronk `mapUsage` claim, 100-token row, 103→69, −450 lines, "CI passes")                                                                | Reviewers would have caught wrong arithmetic in a PR that claims measured rigor                             | Fixed in the body pass |
+| 3 | `local-memory` (a docs-only commit) is a child of #434's tip                                                                                                                                                                     | Unpushed, so no PR contains it; a careless `jj git push -c @` would sweep it into the synthetic-provider PR | Open hazard            |
+| 4 | Fork memory (`AGENTS.md`) still asserts a false rebase date and omits today's decisions                                                                                                                                          | Future sessions would rebase against a stale picture and re-derive what is already known                    | Open                   |
 
 ---
 
 ## (e) WHAT WE SHOULD IMPROVE!
 
-1. **Measure from the artifact, not from a paraphrase of it.** For any number quoted in a PR body, run the command *after* the rebase, against the branch's own config, and paste the output. The `default: none` config mistake is exactly the failure mode "verify the delivering layer" warns about.
+1. **Measure from the artifact, not from a paraphrase of it.** For any number quoted in a PR body, run the command _after_ the rebase, against the branch's own config, and paste the output. The `default: none` config mistake is exactly the failure mode "verify the delivering layer" warns about.
 2. **One revision, one shell.** Never let a background job hold a checkout while `jj edit` moves the working copy. Pin the revision by commit id in the command (`jj --at-op` is not needed; a serialized script per tip is).
 3. **Rebase and body-update are one operation.** A rebase that changes the diff invalidates every count in the body; treat "re-measure the claims" as part of the rebase, not a follow-up.
-4. **Audit collisions across *own* PRs before calling them independent.** Two branches adding the same file is invisible to `gh pr list` and expensive for a maintainer.
+4. **Audit collisions across _own_ PRs before calling them independent.** Two branches adding the same file is invisible to `gh pr list` and expensive for a maintainer.
 5. **Write the CI reality into the bodies.** Twelve runs in `action_required` is a fact a reviewer should not have to discover; the evidence sections should say "post-rebase runs pending maintainer approval" instead of quoting October run ids.
 6. **Keep the stack order written down where it is acted on** (#421 → #420 → #422, #433 → #434) together with the failure mode of out-of-order merging.
 7. **Provision the one missing native dependency** (`libffi`) so the kronk package stops being an untested blind spot on this host.
@@ -239,7 +239,7 @@ Priority: **P0** = blocks verification/merge, **P1** = correctness/consistency o
 
 ---
 
-*Point-in-time snapshot. Stale claims in this file are corrected by annotating it (docs-health ANNOTATE), never by rewriting it.*
+_Point-in-time snapshot. Stale claims in this file are corrected by annotating it (docs-health ANNOTATE), never by rewriting it._
 
 ---
 
@@ -258,13 +258,13 @@ Fix: `object.ParseFailure(err, usage, finishReason) *fantasy.NoObjectGeneratedEr
 
 ### Fork hygiene done
 
-| Action | Result |
-| --- | --- |
-| Fork `main` | reset to `main@upstream` `d68ea452` (was `28d60cb0`, 40 days stale); the three pre-rebase commits only existed on the PR branch, nothing lost |
-| Closed-PR branch `feat/glm-4.6v-support` (PR #96 CLOSED) | deleted |
-| `local-memory` branch | refreshed to `1ae8846b`: a single `docs:` commit on top of `d68ea452` carrying `AGENTS.md` (fork section) + 13 docs files (drafts and status reports, union of the old branch and this checkout) |
-| `AGENTS.md` fork section | rewritten: rebase date/base `d68ea452`, six PR heads, merge order (#421 → #420 → #422; #433 → #434), the `action_required` CI gate and that approval does not survive a force-push, "rebase invalidates every number in a body", and the 2026-12-05 conflict resolutions |
-| jj `local-memory` bookmark | moved off #434's chain onto `main@upstream` — the hazard in section (d)/item 3 is closed |
+| Action                                                   | Result                                                                                                                                                                                                                                                                   |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Fork `main`                                              | reset to `main@upstream` `d68ea452` (was `28d60cb0`, 40 days stale); the three pre-rebase commits only existed on the PR branch, nothing lost                                                                                                                            |
+| Closed-PR branch `feat/glm-4.6v-support` (PR #96 CLOSED) | deleted                                                                                                                                                                                                                                                                  |
+| `local-memory` branch                                    | refreshed to `1ae8846b`: a single `docs:` commit on top of `d68ea452` carrying `AGENTS.md` (fork section) + 13 docs files (drafts and status reports, union of the old branch and this checkout)                                                                         |
+| `AGENTS.md` fork section                                 | rewritten: rebase date/base `d68ea452`, six PR heads, merge order (#421 → #420 → #422; #433 → #434), the `action_required` CI gate and that approval does not survive a force-push, "rebase invalidates every number in a body", and the 2026-12-05 conflict resolutions |
+| jj `local-memory` bookmark                               | moved off #434's chain onto `main@upstream` — the hazard in section (d)/item 3 is closed                                                                                                                                                                                 |
 
 Open deviation worth knowing: the `art-fantasy` checkout's own git `main` is still at `628095a` (three unpushed commits), so it now diverges from the fork's `main`. It was left untouched rather than reset, per the never-reset rule; reconcile it explicitly when it matters (the commits are preserved on `enable-dupl-linter`).
 

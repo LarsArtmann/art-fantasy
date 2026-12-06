@@ -13,7 +13,6 @@ Build AI agents with Go. Multi-provider, multi-model, one API.
 2. Add some tools
 3. Compile to native machine code and let it rip
 
-
 ```go
 import "charm.land/fantasy"
 import "charm.land/fantasy/providers/openrouter"

@@ -30,10 +30,12 @@ func takeScreenshot() ([]byte, error) {
 	// Generate a valid 1x1 black PNG as a placeholder.
 	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
 	img.Set(0, 0, color.Black)
+
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
 		return nil, err
 	}
+
 	return buf.Bytes(), nil
 }
 
@@ -75,6 +77,7 @@ func main() {
 		if err != nil {
 			return fantasy.ToolResponse{}, fmt.Errorf("take screenshot: %w", err)
 		}
+
 		return fantasy.NewImageResponse(png, "image/png"), nil
 	})
 
@@ -98,6 +101,7 @@ func main() {
 
 	fmt.Println("Agent finished.")
 	fmt.Printf("Steps: %d\n", len(result.Steps))
+
 	if text := result.Response.Content.Text(); text != "" {
 		fmt.Println("Claude said:", text)
 	}

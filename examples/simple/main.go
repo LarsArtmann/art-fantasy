@@ -40,6 +40,7 @@ func main() {
 		if input.Location == "Silver Lake, Los Angeles" {
 			return fantasy.NewTextResponse("Cute dogs are everywhere!"), nil
 		}
+
 		return fantasy.NewTextResponse("No cute dogs found."), nil
 	}
 
@@ -55,10 +56,12 @@ func main() {
 
 	// Put that agent to work!
 	const prompt = "Find all the cute dogs in Silver Lake, Los Angeles."
+
 	result, err := agent.Generate(ctx, fantasy.AgentCall{Prompt: prompt})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Oof:", err)
 		os.Exit(1)
 	}
+
 	fmt.Println(result.Response.Content.Text())
 }

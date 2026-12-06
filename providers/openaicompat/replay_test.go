@@ -2,7 +2,7 @@ package openaicompat
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"net/http"
@@ -21,20 +21,30 @@ import (
 // Non-streaming requests get a canned JSON chat.completion reply.
 func serveSSE(t *testing.T, payloads ...string) (*httptest.Server, *[][]byte) {
 	t.Helper()
-	var bodies [][]byte
-	var calls int
+
+	var (
+		bodies [][]byte
+		calls  int
+	)
+
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
 		require.NoError(t, err)
+
 		bodies = append(bodies, body)
 
 		var reqShape struct {
 			Stream bool `json:"stream"`
 		}
+
 		_ = json.Unmarshal(body, &reqShape)
 		if !reqShape.Stream {
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = fmt.Fprint(w, `{"id":"y","created":1,"model":"deepseek-v4-flash","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"The date is 2026-08-28."},"finish_reason":"stop"}],"usage":{"prompt_tokens":200,"completion_tokens":10,"total_tokens":210}}`)
+			_, _ = fmt.Fprint(
+				w,
+				`{"id":"y","created":1,"model":"deepseek-v4-flash","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"The date is 2026-08-28."},"finish_reason":"stop"}],"usage":{"prompt_tokens":200,"completion_tokens":10,"total_tokens":210}}`,
+			)
+
 			return
 		}
 
@@ -43,41 +53,54 @@ func serveSSE(t *testing.T, payloads ...string) (*httptest.Server, *[][]byte) {
 
 		w.Header().Set("Content-Type", "text/event-stream")
 		rc := http.NewResponseController(w)
+
 		for event := range strings.Lines(payload) {
 			if strings.TrimSpace(event) == "<connection closed>" {
 				_ = rc.Flush()
+
 				hj, ok := w.(http.Hijacker)
 				if !ok {
 					return
 				}
+
 				conn, _, err := hj.Hijack()
 				if err != nil {
 					return
 				}
+
 				_ = conn.Close()
+
 				return
 			}
+
 			if strings.TrimSpace(event) == "" {
 				continue
 			}
+
 			fmt.Fprintf(w, "data: %s\n\n", strings.TrimSpace(event))
+
 			_ = rc.Flush()
 		}
+
 		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
 		_ = rc.Flush()
 	}))
 	t.Cleanup(srv.Close)
+
 	return srv, &bodies
 }
 
 func streamParts(t *testing.T, lm fantasy.LanguageModel, prompt fantasy.Prompt) []fantasy.StreamPart {
 	t.Helper()
+
 	stream, err := lm.Stream(context.Background(), fantasy.Call{Prompt: prompt})
 	require.NoError(t, err)
+
 	var parts []fantasy.StreamPart
 	for part := range stream {
 		parts = append(parts, part)
 	}
+
 	return parts
 }
 
@@ -86,6 +109,7 @@ func partTypes(parts []fantasy.StreamPart) []fantasy.StreamPartType {
 	for _, p := range parts {
 		types = append(types, p.Type)
 	}
+
 	return types
 }
 
@@ -93,21 +117,25 @@ func partTypes(parts []fantasy.StreamPart) []fantasy.StreamPartType {
 // concatenates the deltas.
 func reasoningText(parts []fantasy.StreamPart) string {
 	var sb strings.Builder
+
 	for _, p := range parts {
 		if p.Type == fantasy.StreamPartTypeReasoningDelta {
 			sb.WriteString(p.Delta)
 		}
 	}
+
 	return sb.String()
 }
 
 func countType(parts []fantasy.StreamPart, typ fantasy.StreamPartType) int {
 	n := 0
+
 	for _, p := range parts {
 		if p.Type == typ {
 			n++
 		}
 	}
+
 	return n
 }
 
@@ -144,6 +172,7 @@ func TestReplay_DeepSeekThinkingToolCall(t *testing.T) {
 	require.Equal(t, 1, countType(parts, fantasy.StreamPartTypeReasoningStart), "types: %v", partTypes(parts))
 	require.Equal(t, 1, countType(parts, fantasy.StreamPartTypeReasoningEnd), "types: %v", partTypes(parts))
 	require.Equal(t, "The user wants the date. I'll call get_date.", reasoningText(parts))
+
 	for _, p := range parts {
 		if p.Type == fantasy.StreamPartTypeReasoningDelta {
 			require.NotEmpty(t, p.Delta, "empty ReasoningDelta emitted")
@@ -151,14 +180,17 @@ func TestReplay_DeepSeekThinkingToolCall(t *testing.T) {
 	}
 	// ReasoningEnd must come before Finish.
 	endIdx, finishIdx := -1, -1
+
 	for i, p := range parts {
 		if p.Type == fantasy.StreamPartTypeReasoningEnd {
 			endIdx = i
 		}
+
 		if p.Type == fantasy.StreamPartTypeFinish {
 			finishIdx = i
 		}
 	}
+
 	require.Greater(t, endIdx, -1)
 	require.Greater(t, finishIdx, endIdx, "ReasoningEnd must precede Finish: %v", partTypes(parts))
 	require.Equal(t, 1, countType(parts, fantasy.StreamPartTypeToolCall), "types: %v", partTypes(parts))
@@ -181,12 +213,15 @@ func TestReplay_DeepSeekReasoningRoundTripsToNextRequest(t *testing.T) {
 	})
 	reasoning := reasoningText(parts)
 	require.NotEmpty(t, reasoning)
+
 	var toolCall *fantasy.StreamPart
+
 	for i, p := range parts {
 		if p.Type == fantasy.StreamPartTypeToolCall {
 			toolCall = &parts[i]
 		}
 	}
+
 	require.NotNil(t, toolCall, "types: %v", partTypes(parts))
 
 	// Step 2: replay the assistant message the way a faithful client would
@@ -197,16 +232,24 @@ func TestReplay_DeepSeekReasoningRoundTripsToNextRequest(t *testing.T) {
 		{Role: fantasy.MessageRoleAssistant, Content: []fantasy.MessagePart{
 			fantasy.ReasoningPart{Text: reasoning},
 			fantasy.TextPart{Text: "Let me check."},
-			fantasy.ToolCallPart{ToolCallID: toolCall.ID, ToolName: toolCall.ToolCallName, Input: toolCall.ToolCallInput},
+			fantasy.ToolCallPart{
+				ToolCallID: toolCall.ID,
+				ToolName:   toolCall.ToolCallName,
+				Input:      toolCall.ToolCallInput,
+			},
 		}},
 		{Role: fantasy.MessageRoleTool, Content: []fantasy.MessagePart{
-			fantasy.ToolResultPart{ToolCallID: toolCall.ID, Output: fantasy.ToolResultOutputContentText{Text: "2026-08-28"}},
+			fantasy.ToolResultPart{
+				ToolCallID: toolCall.ID,
+				Output:     fantasy.ToolResultOutputContentText{Text: "2026-08-28"},
+			},
 		}},
 	}})
 	require.NoError(t, err)
 	require.NotNil(t, resp)
 
 	require.Len(t, *bodies, 2)
+
 	var second struct {
 		Messages []struct {
 			Role             string  `json:"role"`
@@ -221,6 +264,7 @@ func TestReplay_DeepSeekReasoningRoundTripsToNextRequest(t *testing.T) {
 		} `json:"messages"`
 	}
 	require.NoError(t, json.Unmarshal((*bodies)[1], &second))
+
 	var assistant *struct {
 		Role             string  `json:"role"`
 		ReasoningContent *string `json:"reasoning_content"`
@@ -237,8 +281,14 @@ func TestReplay_DeepSeekReasoningRoundTripsToNextRequest(t *testing.T) {
 			assistant = &second.Messages[i]
 		}
 	}
+
 	require.NotNil(t, assistant)
-	require.NotNil(t, assistant.ReasoningContent, "reasoning_content missing on replayed assistant message: %s", (*bodies)[1])
+	require.NotNil(
+		t,
+		assistant.ReasoningContent,
+		"reasoning_content missing on replayed assistant message: %s",
+		(*bodies)[1],
+	)
 	require.Equal(t, reasoning, *assistant.ReasoningContent, "reasoning_content must round-trip byte-for-byte")
 	require.Len(t, assistant.ToolCalls, 1)
 	require.Equal(t, "call_00_abc", assistant.ToolCalls[0].ID)
@@ -265,12 +315,15 @@ func TestReplay_DeepSeekReasoningOnlyTruncated(t *testing.T) {
 	})
 	require.Equal(t, "Thinking about it at length…", reasoningText(parts))
 	require.Equal(t, 1, countType(parts, fantasy.StreamPartTypeReasoningEnd), "types: %v", partTypes(parts))
+
 	var finish *fantasy.StreamPart
+
 	for i, p := range parts {
 		if p.Type == fantasy.StreamPartTypeFinish {
 			finish = &parts[i]
 		}
 	}
+
 	require.NotNil(t, finish)
 	require.Equal(t, fantasy.FinishReasonLength, finish.FinishReason)
 }
@@ -299,14 +352,18 @@ func TestReplay_DeepSeekBatchedBoundaryChunk(t *testing.T) {
 	// a tool part opens, and reasoning emitted after it lands in a block
 	// that was already closed.
 	lastReasoning, firstTool := -1, -1
+
 	for i, p := range parts {
 		if p.Type == fantasy.StreamPartTypeReasoningDelta || p.Type == fantasy.StreamPartTypeReasoningEnd {
 			lastReasoning = i
 		}
-		if firstTool == -1 && (p.Type == fantasy.StreamPartTypeToolInputStart || p.Type == fantasy.StreamPartTypeToolCall) {
+
+		if firstTool == -1 &&
+			(p.Type == fantasy.StreamPartTypeToolInputStart || p.Type == fantasy.StreamPartTypeToolCall) {
 			firstTool = i
 		}
 	}
+
 	require.Greater(t, lastReasoning, -1)
 	require.Greater(t, firstTool, -1)
 	require.Less(t, lastReasoning, firstTool,
@@ -334,23 +391,29 @@ func TestReplay_BatchedContentBoundaryChunkOrder(t *testing.T) {
 		{Role: fantasy.MessageRoleUser, Content: []fantasy.MessagePart{fantasy.TextPart{Text: "hi"}}},
 	})
 	require.Equal(t, "Long thinking about the answer. Done.", reasoningText(parts))
+
 	var text strings.Builder
+
 	for _, p := range parts {
 		if p.Type == fantasy.StreamPartTypeTextDelta {
 			text.WriteString(p.Delta)
 		}
 	}
+
 	require.Equal(t, "Hello world.", text.String())
 
 	lastReasoning, firstText := -1, -1
+
 	for i, p := range parts {
 		if p.Type == fantasy.StreamPartTypeReasoningDelta || p.Type == fantasy.StreamPartTypeReasoningEnd {
 			lastReasoning = i
 		}
+
 		if firstText == -1 && (p.Type == fantasy.StreamPartTypeTextStart || p.Type == fantasy.StreamPartTypeTextDelta) {
 			firstText = i
 		}
 	}
+
 	require.Greater(t, lastReasoning, -1)
 	require.Greater(t, firstText, -1)
 	require.Less(t, lastReasoning, firstText,
@@ -378,6 +441,7 @@ func TestReplay_KimiNullFinishDoesNotReopen(t *testing.T) {
 	require.Equal(t, "first second", reasoningText(parts))
 	require.Equal(t, 1, countType(parts, fantasy.StreamPartTypeReasoningStart), "types: %v", partTypes(parts))
 	require.Equal(t, 1, countType(parts, fantasy.StreamPartTypeReasoningEnd), "types: %v", partTypes(parts))
+
 	for _, p := range parts {
 		if p.Type == fantasy.StreamPartTypeReasoningDelta {
 			require.NotEmpty(t, p.Delta, "empty ReasoningDelta emitted (phantom block reopened)")
@@ -404,6 +468,7 @@ func TestReplay_KimiPresentButEmpty(t *testing.T) {
 	})
 	require.Equal(t, 1, countType(parts, fantasy.StreamPartTypeReasoningStart), "types: %v", partTypes(parts))
 	require.Equal(t, 1, countType(parts, fantasy.StreamPartTypeReasoningEnd), "types: %v", partTypes(parts))
+
 	for _, p := range parts {
 		if p.Type == fantasy.StreamPartTypeReasoningDelta {
 			require.NotEmpty(t, p.Delta, "empty ReasoningDelta emitted")
@@ -431,12 +496,15 @@ func TestReplay_CutStreamMidArguments_NotDispatched(t *testing.T) {
 	})
 	require.Equal(t, 0, countType(parts, fantasy.StreamPartTypeToolCall),
 		"truncated tool call must not be dispatched; types: %v", partTypes(parts))
+
 	var sawIncomplete bool
+
 	for _, p := range parts {
 		if p.Type == fantasy.StreamPartTypeError {
 			sawIncomplete = true
 		}
 	}
+
 	require.True(t, sawIncomplete, "expected an error part (IncompleteStreamError), types: %v", partTypes(parts))
 }
 
@@ -453,11 +521,13 @@ func TestReplay_AgentReasoningRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 
 	var invocations []string
+
 	getDate := fantasy.NewAgentTool(
 		"get_date",
 		"Get the current date.",
 		func(_ context.Context, _ struct{}, _ fantasy.ToolCall) (fantasy.ToolResponse, error) {
 			invocations = append(invocations, "get_date")
+
 			return fantasy.NewTextResponse("2026-08-28"), nil
 		},
 	)
@@ -469,6 +539,7 @@ func TestReplay_AgentReasoningRoundTrip(t *testing.T) {
 	require.Equal(t, []string{"get_date"}, invocations)
 
 	require.Len(t, *bodies, 2)
+
 	var second struct {
 		Messages []struct {
 			Role             string  `json:"role"`
@@ -483,6 +554,7 @@ func TestReplay_AgentReasoningRoundTrip(t *testing.T) {
 		} `json:"messages"`
 	}
 	require.NoError(t, json.Unmarshal((*bodies)[1], &second))
+
 	var assistant *struct {
 		Role             string  `json:"role"`
 		ReasoningContent *string `json:"reasoning_content"`
@@ -499,9 +571,14 @@ func TestReplay_AgentReasoningRoundTrip(t *testing.T) {
 			assistant = &second.Messages[i]
 		}
 	}
+
 	require.NotNil(t, assistant, "no assistant message in second request: %s", (*bodies)[1])
-	require.NotNil(t, assistant.ReasoningContent,
-		"reasoning_content missing on the agent's replayed assistant message — DeepSeek 400s this and other hosts loop: %s", (*bodies)[1])
+	require.NotNil(
+		t,
+		assistant.ReasoningContent,
+		"reasoning_content missing on the agent's replayed assistant message — DeepSeek 400s this and other hosts loop: %s",
+		(*bodies)[1],
+	)
 	require.Equal(t, "The user wants the date. I'll call get_date.", *assistant.ReasoningContent)
 	require.Len(t, assistant.ToolCalls, 1)
 	require.Equal(t, "call_00_abc", assistant.ToolCalls[0].ID)
@@ -523,12 +600,17 @@ func TestReplay_AgentReasoningOnlyTruncated(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.NotEmpty(t, result.Steps)
+
 	var reasoning string
+
+	var reasoningSb547 strings.Builder
 	for _, c := range result.Steps[0].Content {
 		if rc, ok := fantasy.AsContentType[fantasy.ReasoningContent](c); ok {
-			reasoning += rc.Text
+			reasoningSb547.WriteString(rc.Text)
 		}
 	}
+	reasoning += reasoningSb547.String()
+
 	require.Equal(t, "Thinking about it at length…", reasoning)
 	require.Equal(t, fantasy.FinishReasonLength, result.Steps[0].FinishReason)
 }
@@ -553,6 +635,7 @@ func TestReplay_MultiChoiceReasoningNotDuplicated(t *testing.T) {
 	})
 	deltasByID := map[string]string{}
 	startsByID := map[string]int{}
+
 	for _, p := range parts {
 		switch p.Type {
 		case fantasy.StreamPartTypeReasoningStart:
@@ -561,6 +644,7 @@ func TestReplay_MultiChoiceReasoningNotDuplicated(t *testing.T) {
 			deltasByID[p.ID] += p.Delta
 		}
 	}
+
 	require.Equal(t, map[string]int{"0": 1, "1": 1}, startsByID, "types: %v", partTypes(parts))
 	require.Equal(t, map[string]string{"0": "a", "1": "b"}, deltasByID, "types: %v", partTypes(parts))
 }
@@ -585,12 +669,15 @@ func TestReplay_DoneWithoutFinishReason_TruncatedArgsSuppressed(t *testing.T) {
 	})
 	require.Equal(t, 0, countType(parts, fantasy.StreamPartTypeToolCall),
 		"truncated tool call must not be dispatched; types: %v", partTypes(parts))
+
 	var sawError bool
+
 	for _, p := range parts {
 		if p.Type == fantasy.StreamPartTypeError {
 			sawError = true
 		}
 	}
+
 	require.True(t, sawError, "expected an IncompleteStreamError part, types: %v", partTypes(parts))
 	require.Equal(t, 0, countType(parts, fantasy.StreamPartTypeFinish), "types: %v", partTypes(parts))
 }
@@ -606,19 +693,25 @@ func TestReplay_DoneWithoutFinishReason_ValidArgsKeptWithWarning(t *testing.T) {
 		{Role: fantasy.MessageRoleUser, Content: []fantasy.MessagePart{fantasy.TextPart{Text: "x"}}},
 	})
 	require.Equal(t, 1, countType(parts, fantasy.StreamPartTypeToolCall), "types: %v", partTypes(parts))
+
 	var sawWarning bool
+
 	for _, p := range parts {
 		if p.Type == fantasy.StreamPartTypeWarnings {
 			sawWarning = true
 		}
 	}
+
 	require.True(t, sawWarning, "expected a CallWarning about the missing finish_reason, types: %v", partTypes(parts))
+
 	var finish *fantasy.StreamPart
+
 	for i := range parts {
 		if parts[i].Type == fantasy.StreamPartTypeFinish {
 			finish = &parts[i]
 		}
 	}
+
 	require.NotNil(t, finish)
 	require.Equal(t, fantasy.FinishReasonToolCalls, finish.FinishReason)
 }
@@ -640,12 +733,15 @@ func TestReplay_InsufficientSystemResource_SuppressesToolCalls(t *testing.T) {
 	})
 	require.Equal(t, 0, countType(parts, fantasy.StreamPartTypeToolCall),
 		"tool calls from a failed upstream must not be dispatched; types: %v", partTypes(parts))
+
 	var finish *fantasy.StreamPart
+
 	for i := range parts {
 		if parts[i].Type == fantasy.StreamPartTypeFinish {
 			finish = &parts[i]
 		}
 	}
+
 	require.NotNil(t, finish, "types: %v", partTypes(parts))
 	require.NotEqual(t, fantasy.FinishReasonToolCalls, finish.FinishReason)
 }
@@ -670,6 +766,7 @@ func TestReplay_ReorderedChoices(t *testing.T) {
 	deltasByID := map[string]string{}
 	endsByID := map[string]int{}
 	startsByID := map[string]int{}
+
 	for _, p := range parts {
 		switch p.Type {
 		case fantasy.StreamPartTypeReasoningStart:
@@ -680,6 +777,7 @@ func TestReplay_ReorderedChoices(t *testing.T) {
 			endsByID[p.ID]++
 		}
 	}
+
 	require.Equal(t, map[string]int{"0": 1, "1": 1}, startsByID, "types: %v", partTypes(parts))
 	require.Equal(t, map[string]string{"0": "A1A2", "1": "B1B2"}, deltasByID, "types: %v", partTypes(parts))
 	require.Equal(t, map[string]int{"0": 1, "1": 1}, endsByID, "types: %v", partTypes(parts))
@@ -702,12 +800,15 @@ func TestReplay_ContentFilter_SuppressesToolCalls(t *testing.T) {
 	})
 	require.Equal(t, 0, countType(parts, fantasy.StreamPartTypeToolCall),
 		"tool calls from a filtered response must not be dispatched; types: %v", partTypes(parts))
+
 	var finish *fantasy.StreamPart
+
 	for i := range parts {
 		if parts[i].Type == fantasy.StreamPartTypeFinish {
 			finish = &parts[i]
 		}
 	}
+
 	require.NotNil(t, finish, "types: %v", partTypes(parts))
 	require.Equal(t, fantasy.FinishReasonContentFilter, finish.FinishReason)
 }
@@ -729,12 +830,15 @@ func TestReplay_DoneWithoutFinishReason_NoArgsSuppressed(t *testing.T) {
 	})
 	require.Equal(t, 0, countType(parts, fantasy.StreamPartTypeToolCall),
 		"a bare tool declaration is not a complete call; types: %v", partTypes(parts))
+
 	var sawError bool
+
 	for _, p := range parts {
 		if p.Type == fantasy.StreamPartTypeError {
 			sawError = true
 		}
 	}
+
 	require.True(t, sawError, "expected IncompleteStreamError, types: %v", partTypes(parts))
 }
 
@@ -758,11 +862,13 @@ func TestReplay_InterleavedParallelToolCalls(t *testing.T) {
 		{Role: fantasy.MessageRoleUser, Content: []fantasy.MessagePart{fantasy.TextPart{Text: "x"}}},
 	})
 	calls := map[string]string{}
+
 	for _, p := range parts {
 		if p.Type == fantasy.StreamPartTypeToolCall {
 			calls[p.ToolCallName] = p.ToolCallInput
 		}
 	}
+
 	require.Equal(t, map[string]string{
 		"grep": `{"pattern":"foo"}`,
 		"glob": `{"path":"x"}`,
@@ -786,12 +892,15 @@ func TestReplay_DoneWithoutFinishReason_NoFabricatedEnd(t *testing.T) {
 			"no ToolInputEnd may be emitted on a cut stream; types: %v", partTypes(parts))
 		require.NotEqual(t, fantasy.StreamPartTypeToolCall, p.Type, "types: %v", partTypes(parts))
 	}
+
 	var sawError bool
+
 	for _, p := range parts {
 		if p.Type == fantasy.StreamPartTypeError {
 			sawError = true
 		}
 	}
+
 	require.True(t, sawError, "types: %v", partTypes(parts))
 }
 
@@ -820,6 +929,7 @@ func TestReplay_CopilotReasoningText(t *testing.T) {
 
 	// The block must close before the answer starts.
 	end, text := -1, -1
+
 	for i, p := range parts {
 		switch p.Type {
 		case fantasy.StreamPartTypeReasoningEnd:
@@ -830,7 +940,9 @@ func TestReplay_CopilotReasoningText(t *testing.T) {
 			}
 		}
 	}
+
 	require.Greater(t, text, end, "types: %v", partTypes(parts))
+
 	for _, p := range parts {
 		if p.Type == fantasy.StreamPartTypeReasoningDelta {
 			require.NotEmpty(t, p.Delta)
@@ -859,12 +971,15 @@ func TestReplay_CopilotAgentToolContinuation(t *testing.T) {
 			return fantasy.NewTextResponse("2026-08-28"), nil
 		},
 	)
+
 	var reasoning string
+
 	agent := fantasy.NewAgent(lm, fantasy.WithTools(getDate))
 	_, err = agent.Stream(context.Background(), fantasy.AgentStreamCall{
 		Prompt: "what's the date?",
 		OnReasoningDelta: func(_ string, text string) error {
 			reasoning += text
+
 			return nil
 		},
 	})
@@ -881,7 +996,10 @@ func TestReplay_CopilotAgentToolContinuation(t *testing.T) {
 func TestCopilotReasoningText_NonStreaming(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprint(w, `{"id":"msg_3","created":1,"model":"claude-opus-5.5","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"25","reasoning_text":"Counting primes.","reasoning_opaque":"OPAQUE-BLOB"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`)
+		_, _ = fmt.Fprint(
+			w,
+			`{"id":"msg_3","created":1,"model":"claude-opus-5.5","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"25","reasoning_text":"Counting primes.","reasoning_opaque":"OPAQUE-BLOB"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}`,
+		)
 	}))
 	t.Cleanup(srv.Close)
 	provider, err := New(WithBaseURL(srv.URL), WithAPIKey("x"))
@@ -893,19 +1011,26 @@ func TestCopilotReasoningText_NonStreaming(t *testing.T) {
 		{Role: fantasy.MessageRoleUser, Content: []fantasy.MessagePart{fantasy.TextPart{Text: "hi"}}},
 	}})
 	require.NoError(t, err)
+
 	var got string
+
 	for _, c := range resp.Content {
 		if r, ok := fantasy.AsContentType[fantasy.ReasoningContent](c); ok {
 			got = r.Text
 		}
 	}
+
 	require.Equal(t, "Counting primes.", got)
 }
 
 // Existing dialects keep their precedence over reasoning_text, and a null
 // reasoning_text is not a reasoning field.
 func TestReasoningData_ReasoningTextPrecedence(t *testing.T) {
-	require.Equal(t, "a", ReasoningData{ReasoningContent: "a", Reasoning: "b", ReasoningText: "c"}.GetReasoningContent())
+	require.Equal(
+		t,
+		"a",
+		ReasoningData{ReasoningContent: "a", Reasoning: "b", ReasoningText: "c"}.GetReasoningContent(),
+	)
 	require.Equal(t, "b", ReasoningData{Reasoning: "b", ReasoningText: "c"}.GetReasoningContent())
 	require.Equal(t, "c", ReasoningData{ReasoningText: "c"}.GetReasoningContent())
 	require.True(t, hasReasoningField(`{"reasoning_text":""}`))

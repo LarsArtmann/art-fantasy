@@ -17,10 +17,10 @@ import (
 // Here's what we want the LLM to fill out. The struct tags tell the model
 // what each field is for.
 type Recipe struct {
-	Name        string   `json:"name" description:"The name of the recipe"`
+	Name        string   `json:"name"        description:"The name of the recipe"`
 	Ingredients []string `json:"ingredients" description:"List of ingredients needed"`
-	Steps       []string `json:"steps" description:"Step-by-step cooking instructions"`
-	PrepTime    int      `json:"prep_time" description:"Preparation time in minutes"`
+	Steps       []string `json:"steps"       description:"Step-by-step cooking instructions"`
+	PrepTime    int      `json:"prep_time"   description:"Preparation time in minutes"`
 }
 
 func main() {
@@ -65,13 +65,17 @@ func main() {
 	fmt.Printf("Recipe: %s\n", result.Object.Name)
 	fmt.Printf("Prep time: %d minutes\n", result.Object.PrepTime)
 	fmt.Printf("Ingredients: %d\n", len(result.Object.Ingredients))
+
 	for i, ing := range result.Object.Ingredients {
 		fmt.Printf("  %d. %s\n", i+1, ing)
 	}
+
 	fmt.Printf("Steps: %d\n", len(result.Object.Steps))
+
 	for i, step := range result.Object.Steps {
 		fmt.Printf("  %d. %s\n", i+1, step)
 	}
+
 	fmt.Printf("\nTokens used: %d\n\n", result.Usage.TotalTokens)
 
 	// Want to see progressive updates as the object builds? Use streaming!

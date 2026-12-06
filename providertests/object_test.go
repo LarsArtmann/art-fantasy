@@ -65,7 +65,7 @@ func testSimpleObject(t *testing.T, pair builderPair) {
 	checkResult := func(t *testing.T, obj any, rawText string, usage fantasy.Usage) {
 		require.NotNil(t, obj, "object should not be nil")
 		require.NotEmpty(t, rawText, "raw text should not be empty")
-		require.Greater(t, usage.TotalTokens, int64(0), "usage should be tracked")
+		require.Positive(t, usage.TotalTokens, "usage should be tracked")
 
 		// Validate structure
 		objMap, ok := obj.(map[string]any)
@@ -96,7 +96,9 @@ func testSimpleObject(t *testing.T, pair builderPair) {
 		require.NoError(t, err, "failed to build language model")
 
 		prompt := fantasy.Prompt{
-			fantasy.NewUserMessage("Generate information about a person named Alice who is 30 years old and lives in Paris."),
+			fantasy.NewUserMessage(
+				"Generate information about a person named Alice who is 30 years old and lives in Paris.",
+			),
 		}
 
 		response, err := languageModel.GenerateObject(t.Context(), fantasy.ObjectCall{
@@ -119,7 +121,9 @@ func testSimpleObject(t *testing.T, pair builderPair) {
 		require.NoError(t, err, "failed to build language model")
 
 		prompt := fantasy.Prompt{
-			fantasy.NewUserMessage("Generate information about a person named Alice who is 30 years old and lives in Paris."),
+			fantasy.NewUserMessage(
+				"Generate information about a person named Alice who is 30 years old and lives in Paris.",
+			),
 		}
 
 		stream, err := languageModel.StreamObject(t.Context(), fantasy.ObjectCall{
@@ -133,10 +137,13 @@ func testSimpleObject(t *testing.T, pair builderPair) {
 		require.NoError(t, err, "failed to create object stream")
 		require.NotNil(t, stream, "stream should not be nil")
 
-		var lastObject any
-		var rawText string
-		var usage fantasy.Usage
-		var finishReason fantasy.FinishReason
+		var (
+			lastObject   any
+			rawText      string
+			usage        fantasy.Usage
+			finishReason fantasy.FinishReason
+		)
+
 		objectCount := 0
 
 		for part := range stream {
@@ -155,12 +162,12 @@ func testSimpleObject(t *testing.T, pair builderPair) {
 		}
 
 		require.NotNil(t, lastObject, "should have received at least one object")
-		require.Greater(t, objectCount, 0, "should have received object updates")
+		require.Positive(t, objectCount, "should have received object updates")
 		require.NotEqual(t, fantasy.FinishReasonUnknown, finishReason, "should have a finish reason")
 
 		// Validate object structure without requiring rawText (may be empty in tool-based mode)
 		require.NotNil(t, lastObject, "object should not be nil")
-		require.Greater(t, usage.TotalTokens, int64(0), "usage should be tracked")
+		require.Positive(t, usage.TotalTokens, "usage should be tracked")
 
 		// Validate structure
 		objMap, ok := lastObject.(map[string]any)
@@ -226,7 +233,7 @@ func testComplexObject(t *testing.T, pair builderPair) {
 	checkResult := func(t *testing.T, obj any, rawText string, usage fantasy.Usage) {
 		require.NotNil(t, obj, "object should not be nil")
 		require.NotEmpty(t, rawText, "raw text should not be empty")
-		require.Greater(t, usage.TotalTokens, int64(0), "usage should be tracked")
+		require.Positive(t, usage.TotalTokens, "usage should be tracked")
 
 		// Validate structure
 		objMap, ok := obj.(map[string]any)
@@ -239,7 +246,7 @@ func testComplexObject(t *testing.T, pair builderPair) {
 		// Validate title
 		title, ok := objMap["title"].(string)
 		require.True(t, ok, "title should be a string")
-		require.True(t, strings.Contains(strings.ToLower(title), "rings"), "title should contain 'rings'")
+		require.Contains(t, strings.ToLower(title), "rings", "title should contain 'rings'")
 
 		// Validate nested author object
 		author, ok := objMap["author"].(map[string]any)
@@ -250,7 +257,8 @@ func testComplexObject(t *testing.T, pair builderPair) {
 		// Validate genres array
 		genres, ok := objMap["genres"].([]any)
 		require.True(t, ok, "genres should be an array")
-		require.Greater(t, len(genres), 0, "genres should have at least one item")
+		require.NotEmpty(t, genres, "genres should have at least one item")
+
 		for _, genre := range genres {
 			_, ok := genre.(string)
 			require.True(t, ok, "each genre should be a string")
@@ -269,7 +277,9 @@ func testComplexObject(t *testing.T, pair builderPair) {
 		require.NoError(t, err, "failed to build language model")
 
 		prompt := fantasy.Prompt{
-			fantasy.NewUserMessage("Generate information about 'The Lord of the Rings' book by J.R.R. Tolkien, including genres like fantasy and adventure, and its publication year (1954)."),
+			fantasy.NewUserMessage(
+				"Generate information about 'The Lord of the Rings' book by J.R.R. Tolkien, including genres like fantasy and adventure, and its publication year (1954).",
+			),
 		}
 
 		response, err := languageModel.GenerateObject(t.Context(), fantasy.ObjectCall{
@@ -292,7 +302,9 @@ func testComplexObject(t *testing.T, pair builderPair) {
 		require.NoError(t, err, "failed to build language model")
 
 		prompt := fantasy.Prompt{
-			fantasy.NewUserMessage("Generate information about 'The Lord of the Rings' book by J.R.R. Tolkien, including genres like fantasy and adventure, and its publication year (1954)."),
+			fantasy.NewUserMessage(
+				"Generate information about 'The Lord of the Rings' book by J.R.R. Tolkien, including genres like fantasy and adventure, and its publication year (1954).",
+			),
 		}
 
 		stream, err := languageModel.StreamObject(t.Context(), fantasy.ObjectCall{
@@ -306,10 +318,13 @@ func testComplexObject(t *testing.T, pair builderPair) {
 		require.NoError(t, err, "failed to create object stream")
 		require.NotNil(t, stream, "stream should not be nil")
 
-		var lastObject any
-		var rawText string
-		var usage fantasy.Usage
-		var finishReason fantasy.FinishReason
+		var (
+			lastObject   any
+			rawText      string
+			usage        fantasy.Usage
+			finishReason fantasy.FinishReason
+		)
+
 		objectCount := 0
 
 		for part := range stream {
@@ -328,12 +343,12 @@ func testComplexObject(t *testing.T, pair builderPair) {
 		}
 
 		require.NotNil(t, lastObject, "should have received at least one object")
-		require.Greater(t, objectCount, 0, "should have received object updates")
+		require.Positive(t, objectCount, "should have received object updates")
 		require.NotEqual(t, fantasy.FinishReasonUnknown, finishReason, "should have a finish reason")
 
 		// Validate object structure without requiring rawText (may be empty in tool-based mode)
 		require.NotNil(t, lastObject, "object should not be nil")
-		require.Greater(t, usage.TotalTokens, int64(0), "usage should be tracked")
+		require.Positive(t, usage.TotalTokens, "usage should be tracked")
 
 		// Validate structure
 		objMap, ok := lastObject.(map[string]any)
@@ -346,7 +361,7 @@ func testComplexObject(t *testing.T, pair builderPair) {
 		// Validate title
 		title, ok := objMap["title"].(string)
 		require.True(t, ok, "title should be a string")
-		require.True(t, strings.Contains(strings.ToLower(title), "rings"), "title should contain 'rings'")
+		require.Contains(t, strings.ToLower(title), "rings", "title should contain 'rings'")
 
 		// Validate nested author object
 		author, ok := objMap["author"].(map[string]any)
@@ -357,7 +372,8 @@ func testComplexObject(t *testing.T, pair builderPair) {
 		// Validate genres array
 		genres, ok := objMap["genres"].([]any)
 		require.True(t, ok, "genres should be an array")
-		require.Greater(t, len(genres), 0, "genres should have at least one item")
+		require.NotEmpty(t, genres, "genres should have at least one item")
+
 		for _, genre := range genres {
 			_, ok := genre.(string)
 			require.True(t, ok, "each genre should be a string")

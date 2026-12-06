@@ -27,6 +27,7 @@ func TestLostPingIsClassifiedLive(t *testing.T) {
 		<-r.Context().Done()
 	}))
 	srv.EnableHTTP2 = true
+
 	srv.StartTLS()
 	defer srv.Close()
 
@@ -54,6 +55,7 @@ func TestLostPingIsClassifiedLive(t *testing.T) {
 		t.Fatalf("initial request: %v", err)
 	}
 	defer resp.Body.Close()
+
 	if resp.ProtoMajor != 2 {
 		t.Fatalf("got %s, want HTTP/2: the ping config only applies to h2", resp.Proto)
 	}
@@ -66,10 +68,12 @@ func TestLostPingIsClassifiedLive(t *testing.T) {
 	conn.freeze()
 
 	read := make(chan error, 1)
+
 	go func() {
 		for {
 			if _, err := resp.Body.Read(buf); err != nil {
 				read <- err
+
 				return
 			}
 		}
@@ -80,6 +84,7 @@ func TestLostPingIsClassifiedLive(t *testing.T) {
 		if err == nil || errors.Is(err, io.EOF) {
 			t.Fatalf("expected a transport failure, got %v", err)
 		}
+
 		if !IsTransportError(err) {
 			t.Fatalf("IsTransportError(%q) = false, so a dead connection is no "+
 				"longer retryable. Go reworded it; update http2ConnectionLostMessages.", err)
@@ -95,6 +100,7 @@ func TestLostPingIsClassifiedLive(t *testing.T) {
 // the transport's health-check ping can tell that from a slow reply.
 type freezableConn struct {
 	net.Conn
+
 	frozen chan struct{}
 	closed chan struct{}
 	once   sync.Once
@@ -103,6 +109,7 @@ type freezableConn struct {
 func (c *freezableConn) dial(ctx context.Context, network, addr string) (net.Conn, error) {
 	conn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
 	c.Conn = conn
+
 	return c, err
 }
 
@@ -122,8 +129,10 @@ func (c *freezableConn) isFrozen() bool {
 func (c *freezableConn) Read(p []byte) (int, error) {
 	if c.isFrozen() {
 		<-c.closed
+
 		return 0, io.EOF
 	}
+
 	return c.Conn.Read(p)
 }
 
@@ -133,6 +142,7 @@ func (c *freezableConn) Write(p []byte) (int, error) {
 	if c.isFrozen() {
 		return len(p), nil
 	}
+
 	return c.Conn.Write(p)
 }
 
@@ -140,5 +150,6 @@ func (c *freezableConn) Write(p []byte) (int, error) {
 // what ends its handler and unblocks httptest.Server.Close.
 func (c *freezableConn) Close() error {
 	c.once.Do(func() { close(c.closed) })
+
 	return c.Conn.Close()
 }

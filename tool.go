@@ -2,7 +2,7 @@ package fantasy
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"reflect"
 
@@ -45,7 +45,7 @@ type ToolResponse struct {
 	// IsError marks the response as a failure and is non fatal
 	IsError bool `json:"is_error"`
 	// StopTurn ends the agent loop after this toolcall and is fatal
-	StopTurn bool `json:"stop_turn,omitempty"`
+	StopTurn bool `json:"stop_turn,omitzero"`
 }
 
 // NewTextResponse creates a text response.
@@ -91,8 +91,10 @@ func WithResponseMetadata(response ToolResponse, metadata any) ToolResponse {
 		if err != nil {
 			return response
 		}
+
 		response.Metadata = string(metadataBytes)
 	}
+
 	return response
 }
 
@@ -113,6 +115,7 @@ func NewAgentTool[TInput any](
 	fn func(ctx context.Context, input TInput, call ToolCall) (ToolResponse, error),
 ) AgentTool {
 	var input TInput
+
 	schema := schema.Generate(reflect.TypeOf(input))
 
 	return &funcToolWrapper[TInput]{
@@ -136,6 +139,7 @@ func NewParallelAgentTool[TInput any](
 	if setter, ok := tool.(interface{ SetParallel(bool) }); ok {
 		setter.SetParallel(true)
 	}
+
 	return tool
 }
 
@@ -165,6 +169,7 @@ func (w *funcToolWrapper[TInput]) Info() ToolInfo {
 	if w.schema.Required == nil {
 		w.schema.Required = []string{}
 	}
+
 	return ToolInfo{
 		Name:        w.name,
 		Description: w.description,

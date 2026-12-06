@@ -19,6 +19,7 @@ var nonReasoningModelPattern = regexp.MustCompile(`gpt-3|gpt-4|chatgpt-|-chat`)
 // reasoning families qualify.
 func isReasoningModel(modelID string) bool {
 	id := strings.ToLower(modelID)
+
 	return reasoningModelPattern.MatchString(id) && !nonReasoningModelPattern.MatchString(id)
 }
 

@@ -12,9 +12,11 @@ func TestAgent_WithUserAgent_PropagatesOnGenerate(t *testing.T) {
 	t.Parallel()
 
 	var capturedCall Call
+
 	model := &mockLanguageModel{
 		generateFunc: func(_ context.Context, call Call) (*Response, error) {
 			capturedCall = call
+
 			return &Response{
 				Content:      []Content{TextContent{Text: "ok"}},
 				FinishReason: FinishReasonStop,
@@ -32,9 +34,11 @@ func TestAgent_WithUserAgent_PropagatesOnStream(t *testing.T) {
 	t.Parallel()
 
 	var capturedCall Call
+
 	model := &mockLanguageModel{
 		streamFunc: func(_ context.Context, call Call) (StreamResponse, error) {
 			capturedCall = call
+
 			return func(yield func(StreamPart) bool) {
 				yield(StreamPart{
 					Type:         StreamPartTypeFinish,
@@ -54,9 +58,11 @@ func TestAgent_NoUA_OmitsCallLevelFields(t *testing.T) {
 	t.Parallel()
 
 	var capturedCall Call
+
 	model := &mockLanguageModel{
 		generateFunc: func(_ context.Context, call Call) (*Response, error) {
 			capturedCall = call
+
 			return &Response{
 				Content:      []Content{TextContent{Text: "ok"}},
 				FinishReason: FinishReasonStop,

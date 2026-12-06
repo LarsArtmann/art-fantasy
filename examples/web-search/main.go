@@ -47,6 +47,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Set ANTHROPIC_API_KEY or OPENAI_API_KEY")
 		os.Exit(1)
 	}
+
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -66,11 +67,13 @@ func main() {
 	}
 
 	var text strings.Builder
+
 	for _, c := range result.Response.Content {
 		if tc, ok := c.(fantasy.TextContent); ok {
 			text.WriteString(tc.Text)
 		}
 	}
+
 	fmt.Println(text.String())
 
 	for _, source := range result.Response.Content.Sources() {

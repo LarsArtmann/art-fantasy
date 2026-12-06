@@ -158,10 +158,16 @@ func Cases() []Case {
 					fantasy.ToolCallPart{ToolCallID: "c2", ToolName: "view", Input: `{"path":"b"}`},
 				}},
 				{Role: fantasy.MessageRoleTool, Content: []fantasy.MessagePart{
-					fantasy.ToolResultPart{ToolCallID: "c1", Output: fantasy.ToolResultOutputContentText{Text: "a body"}},
+					fantasy.ToolResultPart{
+						ToolCallID: "c1",
+						Output:     fantasy.ToolResultOutputContentText{Text: "a body"},
+					},
 				}},
 				{Role: fantasy.MessageRoleTool, Content: []fantasy.MessagePart{
-					fantasy.ToolResultPart{ToolCallID: "c2", Output: fantasy.ToolResultOutputContentText{Text: "b body"}},
+					fantasy.ToolResultPart{
+						ToolCallID: "c2",
+						Output:     fantasy.ToolResultOutputContentText{Text: "b body"},
+					},
 				}},
 			},
 		},
@@ -234,7 +240,10 @@ func Cases() []Case {
 					fantasy.ToolCallPart{ToolCallID: "c1", ToolName: "view", Input: "{}"},
 				}},
 				{Role: fantasy.MessageRoleTool, Content: []fantasy.MessagePart{
-					fantasy.ToolResultPart{ToolCallID: "c1", Output: fantasy.ToolResultOutputContentError{Error: errFixture{}}},
+					fantasy.ToolResultPart{
+						ToolCallID: "c1",
+						Output:     fantasy.ToolResultOutputContentError{Error: errFixture{}},
+					},
 				}},
 			},
 		},
@@ -341,7 +350,10 @@ func Cases() []Case {
 					}},
 				}},
 				{Role: fantasy.MessageRoleTool, Content: []fantasy.MessagePart{
-					fantasy.ToolResultPart{ToolCallID: "c2", Output: fantasy.ToolResultOutputContentText{Text: "plain"}},
+					fantasy.ToolResultPart{
+						ToolCallID: "c2",
+						Output:     fantasy.ToolResultOutputContentText{Text: "plain"},
+					},
 				}},
 				{Role: fantasy.MessageRoleUser, Content: []fantasy.MessagePart{
 					fantasy.TextPart{Text: "next"},
@@ -359,7 +371,10 @@ func Cases() []Case {
 					Role:            fantasy.MessageRoleTool,
 					ProviderOptions: cacheControl(),
 					Content: []fantasy.MessagePart{
-						fantasy.ToolResultPart{ToolCallID: "c1", Output: fantasy.ToolResultOutputContentText{Text: "cached result"}},
+						fantasy.ToolResultPart{
+							ToolCallID: "c1",
+							Output:     fantasy.ToolResultOutputContentText{Text: "cached result"},
+						},
 					},
 				},
 			},

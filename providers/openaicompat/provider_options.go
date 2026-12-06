@@ -3,7 +3,8 @@ package openaicompat
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 
 	"charm.land/fantasy"
 	"charm.land/fantasy/providers/openai"
@@ -22,6 +23,7 @@ func init() {
 		if err := json.Unmarshal(data, &v); err != nil {
 			return nil, err
 		}
+
 		return &v, nil
 	})
 	fantasy.RegisterProviderType(TypeContentExtraFields, func(data []byte) (fantasy.ProviderOptionsData, error) {
@@ -29,6 +31,7 @@ func init() {
 		if err := json.Unmarshal(data, &v); err != nil {
 			return nil, err
 		}
+
 		return &v, nil
 	})
 }
@@ -56,9 +59,11 @@ func (r ReasoningData) GetReasoningContent() string {
 	if r.ReasoningContent != "" {
 		return r.ReasoningContent
 	}
+
 	if r.Reasoning != "" {
 		return r.Reasoning
 	}
+
 	return r.ReasoningText
 }
 
@@ -69,15 +74,17 @@ func (r ReasoningData) GetReasoningContent() string {
 // content/tool-call/finish chunk, and counting that as reasoning keeps the
 // block open forever.
 func hasReasoningField(rawJSON string) bool {
-	var fields map[string]json.RawMessage
+	var fields map[string]jsontext.Value
 	if err := json.Unmarshal([]byte(rawJSON), &fields); err != nil {
 		return false
 	}
+
 	for _, key := range []string{"reasoning_content", "reasoning", "reasoning_text"} {
 		if v, ok := fields[key]; ok && !bytes.Equal(bytes.TrimSpace(v), []byte("null")) {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -87,17 +94,21 @@ func (*ProviderOptions) Options() {}
 // MarshalJSON implements custom JSON marshaling with type info for ProviderOptions.
 func (o ProviderOptions) MarshalJSON() ([]byte, error) {
 	type plain ProviderOptions
+
 	return fantasy.MarshalProviderType(TypeProviderOptions, plain(o))
 }
 
 // UnmarshalJSON implements custom JSON unmarshaling with type info for ProviderOptions.
 func (o *ProviderOptions) UnmarshalJSON(data []byte) error {
 	type plain ProviderOptions
+
 	var p plain
 	if err := fantasy.UnmarshalProviderType(data, &p); err != nil {
 		return err
 	}
+
 	*o = ProviderOptions(p)
+
 	return nil
 }
 
@@ -114,6 +125,7 @@ func ParseOptions(data map[string]any) (*ProviderOptions, error) {
 	if err := fantasy.ParseOptions(data, &options); err != nil {
 		return nil, err
 	}
+
 	return &options, nil
 }
 
@@ -156,17 +168,21 @@ func (*ContentExtraFields) Options() {}
 // MarshalJSON implements custom JSON marshaling with type info for ContentExtraFields.
 func (o ContentExtraFields) MarshalJSON() ([]byte, error) {
 	type plain ContentExtraFields
+
 	return fantasy.MarshalProviderType(TypeContentExtraFields, plain(o))
 }
 
 // UnmarshalJSON implements custom JSON unmarshaling with type info for ContentExtraFields.
 func (o *ContentExtraFields) UnmarshalJSON(data []byte) error {
 	type plain ContentExtraFields
+
 	var p plain
 	if err := fantasy.UnmarshalProviderType(data, &p); err != nil {
 		return err
 	}
+
 	*o = ContentExtraFields(p)
+
 	return nil
 }
 
@@ -178,6 +194,7 @@ func getContentExtraFields(providerOptions fantasy.ProviderOptions) map[string]a
 			return options.Fields
 		}
 	}
+
 	return nil
 }
 

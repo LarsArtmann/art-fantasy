@@ -21,6 +21,7 @@ import (
 // StepResult represents the result of a single step in an agent execution.
 type StepResult struct {
 	Response
+
 	Messages []Message
 }
 
@@ -46,13 +47,16 @@ func HasToolCall(toolName string) StopCondition {
 		if len(steps) == 0 {
 			return false
 		}
+
 		lastStep := steps[len(steps)-1]
+
 		toolCalls := lastStep.Content.ToolCalls()
 		for _, toolCall := range toolCalls {
 			if toolCall.ToolName == toolName {
 				return true
 			}
 		}
+
 		return false
 	}
 }
@@ -63,12 +67,14 @@ func HasContent(contentType ContentType) StopCondition {
 		if len(steps) == 0 {
 			return false
 		}
+
 		lastStep := steps[len(steps)-1]
 		for _, content := range lastStep.Content {
 			if content.GetType() == contentType {
 				return true
 			}
 		}
+
 		return false
 	}
 }
@@ -79,7 +85,9 @@ func FinishReasonIs(reason FinishReason) StopCondition {
 		if len(steps) == 0 {
 			return false
 		}
+
 		lastStep := steps[len(steps)-1]
+
 		return lastStep.FinishReason == reason
 	}
 }
@@ -91,6 +99,7 @@ func MaxTokensUsed(maxTokens int64) StopCondition {
 		for _, step := range steps {
 			totalTokens += step.Usage.TotalTokens
 		}
+
 		return totalTokens >= maxTokens
 	}
 }
@@ -339,14 +348,16 @@ type AgentResult struct {
 // step has text content (e.g. all steps were tool calls), the last step's
 // response is returned as-is.
 func finalResponse(steps []StepResult) Response {
-	for i := len(steps) - 1; i >= 0; i-- {
-		if hasNonBlankText(steps[i].Content) {
-			return steps[i].Response
+	for _, step := range slices.Backward(steps) {
+		if hasNonBlankText(step.Content) {
+			return step.Response
 		}
 	}
+
 	if len(steps) > 0 {
 		return steps[len(steps)-1].Response
 	}
+
 	return Response{}
 }
 
@@ -362,6 +373,7 @@ func hasNonBlankText(content ResponseContent) bool {
 			}
 		}
 	}
+
 	return false
 }
 
@@ -386,6 +398,7 @@ func NewAgent(model LanguageModel, opts ...AgentOption) Agent {
 	for _, o := range opts {
 		o(&settings)
 	}
+
 	return &agent{
 		settings: settings,
 	}
@@ -404,12 +417,15 @@ func (a *agent) prepareCall(call AgentCall) AgentCall {
 	if len(call.StopWhen) == 0 && len(a.settings.stopWhen) > 0 {
 		call.StopWhen = a.settings.stopWhen
 	}
+
 	if call.PrepareStep == nil && a.settings.prepareStep != nil {
 		call.PrepareStep = a.settings.prepareStep
 	}
+
 	if call.RepairToolCall == nil && a.settings.repairToolCall != nil {
 		call.RepairToolCall = a.settings.repairToolCall
 	}
+
 	if call.OnRetry == nil && a.settings.onRetry != nil {
 		call.OnRetry = a.settings.onRetry
 	}
@@ -418,9 +434,11 @@ func (a *agent) prepareCall(call AgentCall) AgentCall {
 	if a.settings.providerOptions != nil {
 		maps.Copy(providerOptions, a.settings.providerOptions)
 	}
+
 	if call.ProviderOptions != nil {
 		maps.Copy(providerOptions, call.ProviderOptions)
 	}
+
 	call.ProviderOptions = providerOptions
 
 	headers := map[string]string{}
@@ -428,9 +446,11 @@ func (a *agent) prepareCall(call AgentCall) AgentCall {
 	if a.settings.headers != nil {
 		maps.Copy(headers, a.settings.headers)
 	}
+
 	if call.Headers != nil {
 		maps.Copy(headers, call.Headers)
 	}
+
 	call.Headers = headers
 
 	return call
@@ -439,24 +459,31 @@ func (a *agent) prepareCall(call AgentCall) AgentCall {
 // Generate implements Agent.
 func (a *agent) Generate(ctx context.Context, opts AgentCall) (*AgentResult, error) {
 	opts = a.prepareCall(opts)
+
 	initialPrompt, err := a.createPrompt(a.settings.systemPrompt, opts.Prompt, opts.Messages, opts.Files...)
 	if err != nil {
 		return nil, err
 	}
-	var responseMessages []Message
-	var steps []StepResult
+
+	var (
+		responseMessages []Message
+		steps            []StepResult
+	)
 
 	for {
 		stepInputMessages := append(initialPrompt, responseMessages...)
 		stepModel := a.settings.model
 		stepSystemPrompt := a.settings.systemPrompt
 		stepActiveTools := opts.ActiveTools
+
 		stepToolChoice := ToolChoiceAuto
 		if opts.ToolChoice != nil {
 			stepToolChoice = *opts.ToolChoice
 		}
+
 		disableAllTools := false
 		stepTools := a.settings.tools
+
 		if opts.PrepareStep != nil {
 			updatedCtx, prepared, err := opts.PrepareStep(ctx, PrepareStepFunctionOptions{
 				Model:      stepModel,
@@ -468,24 +495,29 @@ func (a *agent) Generate(ctx context.Context, opts AgentCall) (*AgentResult, err
 				return nil, err
 			}
 
-			ctx = updatedCtx
+			ctx := updatedCtx
 
 			// Apply prepared step modifications
 			if prepared.Messages != nil {
 				stepInputMessages = prepared.Messages
 			}
+
 			if prepared.Model != nil {
 				stepModel = prepared.Model
 			}
+
 			if prepared.System != nil {
 				stepSystemPrompt = *prepared.System
 			}
+
 			if prepared.ToolChoice != nil {
 				stepToolChoice = *prepared.ToolChoice
 			}
+
 			if len(prepared.ActiveTools) > 0 {
 				stepActiveTools = prepared.ActiveTools
 			}
+
 			disableAllTools = prepared.DisableAllTools
 			if prepared.Tools != nil {
 				stepTools = prepared.Tools
@@ -515,9 +547,11 @@ func (a *agent) Generate(ctx context.Context, opts AgentCall) (*AgentResult, err
 		if opts.MaxRetries != nil {
 			retryOptions.MaxRetries = *opts.MaxRetries
 		}
+
 		retryOptions.OnRetry = opts.OnRetry
 		retryOptions.OnAuthRefresh = opts.OnAuthRefresh
 		retry := RetryWithExponentialBackoffRespectingRetryHeaders[*Response](retryOptions)
+
 		result, err := retry(ctx, func() (*Response, error) {
 			// Re-read the model on each retry attempt so that
 			// OnAuthRefresh can swap in a model with fresh credentials.
@@ -558,6 +592,7 @@ func (a *agent) Generate(ctx context.Context, opts AgentCall) (*AgentResult, err
 			result.FinishReason == FinishReasonUnknown
 
 		var stepToolCalls []ToolCallContent
+
 		for _, content := range result.Content {
 			if content.GetType() == ContentTypeToolCall {
 				toolCall, ok := AsContentType[ToolCallContent](content)
@@ -570,14 +605,24 @@ func (a *agent) Generate(ctx context.Context, opts AgentCall) (*AgentResult, err
 				if toolCall.ProviderExecuted {
 					continue
 				}
+
 				if suppressed {
 					// Keep the raw call for the step record; never repair
 					// or execute it.
 					stepToolCalls = append(stepToolCalls, toolCall)
+
 					continue
 				}
 				// Validate and potentially repair the tool call
-				validatedToolCall := a.validateAndRepairToolCall(ctx, toolCall, stepTools, stepExecProviderTools, stepSystemPrompt, stepInputMessages, a.settings.repairToolCall)
+				validatedToolCall := a.validateAndRepairToolCall(
+					ctx,
+					toolCall,
+					stepTools,
+					stepExecProviderTools,
+					stepSystemPrompt,
+					stepInputMessages,
+					a.settings.repairToolCall,
+				)
 				stepToolCalls = append(stepToolCalls, validatedToolCall)
 			}
 		}
@@ -600,11 +645,13 @@ func (a *agent) Generate(ctx context.Context, opts AgentCall) (*AgentResult, err
 		// Provider-executed tool calls are kept as-is.
 		stepContent := []Content{}
 		toolCallIndex := 0
+
 		for _, content := range result.Content {
 			if content.GetType() == ContentTypeToolCall {
 				tc, ok := AsContentType[ToolCallContent](content)
 				if ok && tc.ProviderExecuted {
 					stepContent = append(stepContent, content)
+
 					continue
 				}
 				// Replace with validated tool call.
@@ -616,21 +663,21 @@ func (a *agent) Generate(ctx context.Context, opts AgentCall) (*AgentResult, err
 				stepContent = append(stepContent, content)
 			}
 		} // Add tool results
+
 		for _, result := range toolResults {
 			stepContent = append(stepContent, result)
 		}
+
 		currentStepMessages := toResponseMessages(stepContent)
 		responseMessages = append(responseMessages, currentStepMessages...)
 
 		stepResult := StepResult{
-			Response: Response{
-				Content:          stepContent,
-				FinishReason:     result.FinishReason,
-				Usage:            result.Usage,
-				Warnings:         result.Warnings,
-				ProviderMetadata: result.ProviderMetadata,
-			},
-			Messages: currentStepMessages,
+			Content:          stepContent,
+			FinishReason:     result.FinishReason,
+			Usage:            result.Usage,
+			Warnings:         result.Warnings,
+			ProviderMetadata: result.ProviderMetadata,
+			Messages:         currentStepMessages,
 		}
 		steps = append(steps, stepResult)
 		shouldStop := isStopConditionMet(opts.StopWhen, steps)
@@ -657,6 +704,7 @@ func (a *agent) Generate(ctx context.Context, opts AgentCall) (*AgentResult, err
 		Response:   finalResponse(steps),
 		TotalUsage: totalUsage,
 	}
+
 	return agentResult, nil
 }
 
@@ -670,6 +718,7 @@ func isStopConditionMet(conditions []StopCondition, steps []StepResult) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -679,12 +728,15 @@ func hasStopTurn(results []ToolResultContent) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
 func toResponseMessages(content []Content) []Message {
-	var assistantParts []MessagePart
-	var toolParts []MessagePart
+	var (
+		assistantParts []MessagePart
+		toolParts      []MessagePart
+	)
 
 	for _, c := range content {
 		switch c.GetType() {
@@ -693,6 +745,7 @@ func toResponseMessages(content []Content) []Message {
 			if !ok {
 				continue
 			}
+
 			assistantParts = append(assistantParts, TextPart{
 				Text:            text.Text,
 				ProviderOptions: ProviderOptions(text.ProviderMetadata),
@@ -702,6 +755,7 @@ func toResponseMessages(content []Content) []Message {
 			if !ok {
 				continue
 			}
+
 			assistantParts = append(assistantParts, ReasoningPart{
 				Text:            reasoning.Text,
 				ProviderOptions: ProviderOptions(reasoning.ProviderMetadata),
@@ -711,6 +765,7 @@ func toResponseMessages(content []Content) []Message {
 			if !ok {
 				continue
 			}
+
 			assistantParts = append(assistantParts, ToolCallPart{
 				ToolCallID:       toolCall.ToolCallID,
 				ToolName:         toolCall.ToolName,
@@ -723,6 +778,7 @@ func toResponseMessages(content []Content) []Message {
 			if !ok {
 				continue
 			}
+
 			assistantParts = append(assistantParts, FilePart{
 				Data:            file.Data,
 				MediaType:       file.MediaType,
@@ -737,6 +793,7 @@ func toResponseMessages(content []Content) []Message {
 			if !ok {
 				continue
 			}
+
 			resultPart := ToolResultPart{
 				ToolCallID:       result.ToolCallID,
 				Output:           result.Result,
@@ -762,16 +819,24 @@ func toResponseMessages(content []Content) []Message {
 			Content: assistantParts,
 		})
 	}
+
 	if len(toolParts) > 0 {
 		messages = append(messages, Message{
 			Role:    MessageRoleTool,
 			Content: toolParts,
 		})
 	}
+
 	return messages
 }
 
-func (a *agent) executeTools(ctx context.Context, allTools []AgentTool, execProviderTools []ExecutableProviderTool, toolCalls []ToolCallContent, toolResultCallback func(result ToolResultContent) error) []ToolResultContent {
+func (a *agent) executeTools(
+	ctx context.Context,
+	allTools []AgentTool,
+	execProviderTools []ExecutableProviderTool,
+	toolCalls []ToolCallContent,
+	toolResultCallback func(result ToolResultContent) error,
+) []ToolResultContent {
 	if len(toolCalls) == 0 {
 		return nil
 	}
@@ -799,18 +864,26 @@ func (a *agent) executeTools(ctx context.Context, allTools []AgentTool, execProv
 
 // executeSingleTool runs one tool call. A tool that fails, by any means,
 // produces an error result the model can act on.
-func (a *agent) executeSingleTool(ctx context.Context, toolMap map[string]AgentTool, execProviderToolMap map[string]ExecutableProviderTool, toolCall ToolCallContent, toolResultCallback func(result ToolResultContent) error) (result ToolResultContent) {
+func (a *agent) executeSingleTool(
+	ctx context.Context,
+	toolMap map[string]AgentTool,
+	execProviderToolMap map[string]ExecutableProviderTool,
+	toolCall ToolCallContent,
+	toolResultCallback func(result ToolResultContent) error,
+) (result ToolResultContent) {
 	result = ToolResultContent{
 		ToolCallID:       toolCall.ToolCallID,
 		ToolName:         toolCall.ToolName,
 		ProviderExecuted: false,
 	}
+
 	if toolResultCallback != nil {
 		defer func() { _ = toolResultCallback(result) }()
 	}
 
 	if toolCall.Invalid {
 		result.Result = ToolResultOutputContentError{Error: toolCall.ValidationError}
+
 		return result
 	}
 
@@ -822,8 +895,10 @@ func (a *agent) executeSingleTool(ctx context.Context, toolMap map[string]AgentT
 	} else if ept, ok := execProviderToolMap[toolCall.ToolName]; ok {
 		runTool = ept.Run
 	}
+
 	if runTool == nil {
 		result.Result = ToolResultOutputContentError{Error: errors.New("tool not found: " + toolCall.ToolName)}
+
 		return result
 	}
 
@@ -833,6 +908,7 @@ func (a *agent) executeSingleTool(ctx context.Context, toolMap map[string]AgentT
 		Input: toolCall.Input,
 	})
 	result.ClientMetadata = toolResult.Metadata
+
 	result.StopTurn = toolResult.StopTurn
 	switch {
 	case err != nil:
@@ -848,6 +924,7 @@ func (a *agent) executeSingleTool(ctx context.Context, toolMap map[string]AgentT
 	default:
 		result.Result = ToolResultOutputContentText{Text: toolResult.Content}
 	}
+
 	return result
 }
 
@@ -857,7 +934,11 @@ func (a *agent) executeSingleTool(ctx context.Context, toolMap map[string]AgentT
 // host process, so this boundary is the last line of defense. The panic
 // value and stack trace are captured in the returned error so they are
 // preserved in the conversation transcript and any persisted logs.
-func runToolSafely(ctx context.Context, runTool func(ctx context.Context, call ToolCall) (ToolResponse, error), call ToolCall) (toolResult ToolResponse, err error) {
+func runToolSafely(
+	ctx context.Context,
+	runTool func(ctx context.Context, call ToolCall) (ToolResponse, error),
+	call ToolCall,
+) (toolResult ToolResponse, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			stack := debug.Stack()
@@ -867,6 +948,7 @@ func runToolSafely(ctx context.Context, runTool func(ctx context.Context, call T
 			err = nil
 		}
 	}()
+
 	return runTool(ctx, call)
 }
 
@@ -903,9 +985,11 @@ func (a *agent) Stream(ctx context.Context, opts AgentStreamCall) (*AgentResult,
 		return nil, err
 	}
 
-	var responseMessages []Message
-	var steps []StepResult
-	var totalUsage Usage
+	var (
+		responseMessages []Message
+		steps            []StepResult
+		totalUsage       Usage
+	)
 
 	// Start agent stream
 	if opts.OnAgentStart != nil {
@@ -917,10 +1001,12 @@ func (a *agent) Stream(ctx context.Context, opts AgentStreamCall) (*AgentResult,
 		stepModel := a.settings.model
 		stepSystemPrompt := a.settings.systemPrompt
 		stepActiveTools := call.ActiveTools
+
 		stepToolChoice := ToolChoiceAuto
 		if call.ToolChoice != nil {
 			stepToolChoice = *call.ToolChoice
 		}
+
 		disableAllTools := false
 		stepTools := a.settings.tools
 		// Apply step preparation if provided
@@ -935,23 +1021,28 @@ func (a *agent) Stream(ctx context.Context, opts AgentStreamCall) (*AgentResult,
 				return nil, err
 			}
 
-			ctx = updatedCtx
+			ctx := updatedCtx
 
 			if prepared.Messages != nil {
 				stepInputMessages = prepared.Messages
 			}
+
 			if prepared.Model != nil {
 				stepModel = prepared.Model
 			}
+
 			if prepared.System != nil {
 				stepSystemPrompt = *prepared.System
 			}
+
 			if prepared.ToolChoice != nil {
 				stepToolChoice = *prepared.ToolChoice
 			}
+
 			if len(prepared.ActiveTools) > 0 {
 				stepActiveTools = prepared.ActiveTools
 			}
+
 			disableAllTools = prepared.DisableAllTools
 			if prepared.Tools != nil {
 				stepTools = prepared.Tools
@@ -964,6 +1055,7 @@ func (a *agent) Stream(ctx context.Context, opts AgentStreamCall) (*AgentResult,
 			if err != nil {
 				return nil, err
 			}
+
 			if len(stepInputMessages) > 0 && len(stepPrompt) > 0 {
 				stepInputMessages[0] = stepPrompt[0]
 			}
@@ -1001,6 +1093,7 @@ func (a *agent) Stream(ctx context.Context, opts AgentStreamCall) (*AgentResult,
 		if call.MaxRetries != nil {
 			retryOptions.MaxRetries = *call.MaxRetries
 		}
+
 		retryOptions.OnRetry = call.OnRetry
 		retryOptions.OnAuthRefresh = call.OnAuthRefresh
 		retry := RetryWithExponentialBackoffRespectingRetryHeaders[stepExecutionResult](retryOptions)
@@ -1020,16 +1113,26 @@ func (a *agent) Stream(ctx context.Context, opts AgentStreamCall) (*AgentResult,
 			}
 
 			// Process the stream
-			result, err := a.processStepStream(ctx, stream, opts, steps, stepTools, stepExecProviderTools, stepInputMessages)
+			result, err := a.processStepStream(
+				ctx,
+				stream,
+				opts,
+				steps,
+				stepTools,
+				stepExecProviderTools,
+				stepInputMessages,
+			)
 			if err != nil {
 				return stepExecutionResult{}, err
 			}
+
 			return result, nil
 		})
 		if err != nil {
 			if opts.OnError != nil {
 				opts.OnError(err)
 			}
+
 			return nil, err
 		}
 
@@ -1077,16 +1180,23 @@ func (a *agent) filterExecProviderTools(activeTools []string) []ExecutableProvid
 	if len(activeTools) == 0 {
 		return a.settings.executableProviderTools
 	}
+
 	filtered := make([]ExecutableProviderTool, 0, len(a.settings.executableProviderTools))
 	for _, ept := range a.settings.executableProviderTools {
 		if slices.Contains(activeTools, ept.GetName()) {
 			filtered = append(filtered, ept)
 		}
 	}
+
 	return filtered
 }
 
-func (a *agent) prepareTools(tools []AgentTool, providerDefinedTools []ProviderDefinedTool, activeTools []string, disableAllTools bool) []Tool {
+func (a *agent) prepareTools(
+	tools []AgentTool,
+	providerDefinedTools []ProviderDefinedTool,
+	activeTools []string,
+	disableAllTools bool,
+) []Tool {
 	preparedTools := make([]Tool, 0, len(tools)+len(providerDefinedTools))
 
 	// If explicitly disabling all tools, return no tools
@@ -1100,6 +1210,7 @@ func (a *agent) prepareTools(tools []AgentTool, providerDefinedTools []ProviderD
 		if len(activeTools) > 0 && !slices.Contains(activeTools, tool.Info().Name) {
 			continue
 		}
+
 		info := tool.Info()
 		inputSchema := map[string]any{
 			"type":       "object",
@@ -1114,22 +1225,33 @@ func (a *agent) prepareTools(tools []AgentTool, providerDefinedTools []ProviderD
 			ProviderOptions: tool.ProviderOptions(),
 		})
 	}
+
 	for _, tool := range providerDefinedTools {
 		// If activeTools has items, only include tools in the list. If
 		// activeTools is empty, include all tools
 		if len(activeTools) > 0 && !slices.Contains(activeTools, tool.GetName()) {
 			continue
 		}
+
 		preparedTools = append(preparedTools, tool)
 	}
+
 	return preparedTools
 }
 
 // validateAndRepairToolCall validates a tool call and attempts repair if validation fails.
-func (a *agent) validateAndRepairToolCall(ctx context.Context, toolCall ToolCallContent, availableTools []AgentTool, execProviderTools []ExecutableProviderTool, systemPrompt string, messages []Message, repairFunc RepairToolCallFunction) ToolCallContent {
+func (a *agent) validateAndRepairToolCall(
+	ctx context.Context,
+	toolCall ToolCallContent,
+	availableTools []AgentTool,
+	execProviderTools []ExecutableProviderTool,
+	systemPrompt string,
+	messages []Message,
+	repairFunc RepairToolCallFunction,
+) ToolCallContent {
 	if err := a.validateToolCall(toolCall, availableTools, execProviderTools); err == nil {
 		return toolCall
-	} else { //nolint: revive
+	} else {
 		if repairFunc != nil {
 			repairOptions := ToolCallRepairOptions{
 				OriginalToolCall: toolCall,
@@ -1139,18 +1261,34 @@ func (a *agent) validateAndRepairToolCall(ctx context.Context, toolCall ToolCall
 				Messages:         messages,
 			}
 
-			if repairedToolCall, repairErr := repairFunc(ctx, repairOptions); repairErr == nil && repairedToolCall != nil {
-				if validateErr := a.validateToolCall(*repairedToolCall, availableTools, execProviderTools); validateErr == nil {
+			if repairedToolCall, repairErr := repairFunc(
+				ctx,
+				repairOptions,
+			); repairErr == nil &&
+				repairedToolCall != nil {
+				if validateErr := a.validateToolCall(
+					*repairedToolCall,
+					availableTools,
+					execProviderTools,
+				); validateErr == nil {
 					return *repairedToolCall
 				}
 			}
 		} else {
 			// Default repair: try jsonrepair for malformed JSON when no
 			// custom repair function is configured.
-			if repaired, repairErr := jsonrepair.RepairJSON(toolCall.Input); repairErr == nil && repaired != toolCall.Input {
+			if repaired, repairErr := jsonrepair.RepairJSON(
+				toolCall.Input,
+			); repairErr == nil &&
+				repaired != toolCall.Input {
 				repairedCall := toolCall
+
 				repairedCall.Input = repaired
-				if validateErr := a.validateToolCall(repairedCall, availableTools, execProviderTools); validateErr == nil {
+				if validateErr := a.validateToolCall(
+					repairedCall,
+					availableTools,
+					execProviderTools,
+				); validateErr == nil {
 					return repairedCall
 				}
 			}
@@ -1159,6 +1297,7 @@ func (a *agent) validateAndRepairToolCall(ctx context.Context, toolCall ToolCall
 		invalidToolCall := toolCall
 		invalidToolCall.Invalid = true
 		invalidToolCall.ValidationError = err
+
 		return invalidToolCall
 	}
 }
@@ -1167,11 +1306,17 @@ func (a *agent) validateAndRepairToolCall(ctx context.Context, toolCall ToolCall
 // Both availableTools and execProviderTools must already be filtered by the
 // caller (e.g. via activeTools); this function trusts that the slices
 // represent exactly the tools permitted for the current step.
-func (a *agent) validateToolCall(toolCall ToolCallContent, availableTools []AgentTool, execProviderTools []ExecutableProviderTool) error {
+func (a *agent) validateToolCall(
+	toolCall ToolCallContent,
+	availableTools []AgentTool,
+	execProviderTools []ExecutableProviderTool,
+) error {
 	var tool AgentTool
+
 	for _, t := range availableTools {
 		if t.Info().Name == toolCall.ToolName {
 			tool = t
+
 			break
 		}
 	}
@@ -1186,16 +1331,20 @@ func (a *agent) validateToolCall(toolCall ToolCallContent, availableTools []Agen
 				if err := json.Unmarshal([]byte(toolCall.Input), &input); err != nil {
 					return fmt.Errorf("invalid JSON input: %w", err)
 				}
+
 				return nil
 			}
 		}
+
 		names := make([]string, 0, len(availableTools)+len(execProviderTools))
 		for _, t := range availableTools {
 			names = append(names, t.Info().Name)
 		}
+
 		for _, ept := range execProviderTools {
 			names = append(names, ept.GetName())
 		}
+
 		return fmt.Errorf("tool not found: %s. Available tools: %s", toolCall.ToolName, strings.Join(names, ", "))
 	}
 
@@ -1213,6 +1362,7 @@ func (a *agent) validateToolCall(toolCall ToolCallContent, availableTools []Agen
 			return fmt.Errorf("missing required parameter: %s", required)
 		}
 	}
+
 	return nil
 }
 
@@ -1251,10 +1401,12 @@ func (a *agent) createPrompt(system, prompt string, messages []Message, files ..
 	if system != "" {
 		preparedPrompt = append(preparedPrompt, NewSystemMessage(system))
 	}
+
 	preparedPrompt = append(preparedPrompt, messages...)
 	if prompt != "" {
 		preparedPrompt = append(preparedPrompt, NewUserMessage(prompt, files...))
 	}
+
 	return preparedPrompt, nil
 }
 
@@ -1380,20 +1532,36 @@ func WithOnRetry(callback OnRetryCallback) AgentOption {
 }
 
 // processStepStream processes a single step's stream and returns the step result.
-func (a *agent) processStepStream(ctx context.Context, stream StreamResponse, opts AgentStreamCall, _ []StepResult, stepTools []AgentTool, execProviderTools []ExecutableProviderTool, stepInputMessages []Message) (stepExecutionResult, error) {
-	var stepContent []Content
-	var stepToolCalls []ToolCallContent
-	var stepUsage Usage
+func (a *agent) processStepStream(
+	ctx context.Context,
+	stream StreamResponse,
+	opts AgentStreamCall,
+	_ []StepResult,
+	stepTools []AgentTool,
+	execProviderTools []ExecutableProviderTool,
+	stepInputMessages []Message,
+) (stepExecutionResult, error) {
+	var (
+		stepContent   []Content
+		stepToolCalls []ToolCallContent
+		stepUsage     Usage
+	)
+
 	stepFinishReason := FinishReasonUnknown
-	var stepWarnings []CallWarning
-	var stepProviderMetadata ProviderMetadata
+
+	var (
+		stepWarnings         []CallWarning
+		stepProviderMetadata ProviderMetadata
+	)
 
 	activeToolCalls := make(map[string]*ToolCallContent)
 	activeTextContent := make(map[string]string)
+
 	type reasoningContent struct {
 		content string
 		options ProviderMetadata
 	}
+
 	activeReasoningContent := make(map[string]reasoningContent)
 
 	// Set up concurrent tool execution
@@ -1401,6 +1569,7 @@ func (a *agent) processStepStream(ctx context.Context, stream StreamResponse, op
 		toolCall ToolCallContent
 		parallel bool
 	}
+
 	var pendingDispatches []toolExecutionRequest
 	// Raw tool calls as emitted by the provider, before validation/repair,
 	// each with the position in stepContent at which it was emitted. They
@@ -1411,6 +1580,7 @@ func (a *agent) processStepStream(ctx context.Context, stream StreamResponse, op
 		contentIndex int
 		toolCall     ToolCallContent
 	}
+
 	var rawToolCalls []rawToolCall
 
 	// Create a map for quick tool lookup
@@ -1457,6 +1627,7 @@ func (a *agent) processStepStream(ctx context.Context, stream StreamResponse, op
 			if _, exists := activeTextContent[part.ID]; exists {
 				activeTextContent[part.ID] += part.Delta
 			}
+
 			if opts.OnTextDelta != nil {
 				err := opts.OnTextDelta(part.ID, part.Delta)
 				if err != nil {
@@ -1472,6 +1643,7 @@ func (a *agent) processStepStream(ctx context.Context, stream StreamResponse, op
 				})
 				delete(activeTextContent, part.ID)
 			}
+
 			if opts.OnTextEnd != nil {
 				err := opts.OnTextEnd(part.ID)
 				if err != nil {
@@ -1486,6 +1658,7 @@ func (a *agent) processStepStream(ctx context.Context, stream StreamResponse, op
 					Text:             part.Delta,
 					ProviderMetadata: part.ProviderMetadata,
 				}
+
 				err := opts.OnReasoningStart(part.ID, content)
 				if err != nil {
 					return stepExecutionResult{}, err
@@ -1498,8 +1671,10 @@ func (a *agent) processStepStream(ctx context.Context, stream StreamResponse, op
 				if part.ProviderMetadata != nil {
 					active.options = part.ProviderMetadata
 				}
+
 				activeReasoningContent[part.ID] = active
 			}
+
 			if opts.OnReasoningDelta != nil {
 				err := opts.OnReasoningDelta(part.ID, part.Delta)
 				if err != nil {
@@ -1512,10 +1687,12 @@ func (a *agent) processStepStream(ctx context.Context, stream StreamResponse, op
 				if part.ProviderMetadata != nil {
 					active.options = part.ProviderMetadata
 				}
+
 				content := ReasoningContent{
 					Text:             active.content,
 					ProviderMetadata: active.options,
 				}
+
 				stepContent = append(stepContent, content)
 				if opts.OnReasoningEnd != nil {
 					err := opts.OnReasoningEnd(part.ID, content)
@@ -1523,6 +1700,7 @@ func (a *agent) processStepStream(ctx context.Context, stream StreamResponse, op
 						return stepExecutionResult{}, err
 					}
 				}
+
 				delete(activeReasoningContent, part.ID)
 			}
 
@@ -1544,6 +1722,7 @@ func (a *agent) processStepStream(ctx context.Context, stream StreamResponse, op
 			if toolCall, exists := activeToolCalls[part.ID]; exists {
 				toolCall.Input += part.Delta
 			}
+
 			if opts.OnToolInputDelta != nil {
 				err := opts.OnToolInputDelta(part.ID, part.Delta)
 				if err != nil {
@@ -1577,6 +1756,7 @@ func (a *agent) processStepStream(ctx context.Context, stream StreamResponse, op
 			// provider may run them, but consumers hear about them only for
 			// completed turns (CHARM-2020).
 			rawToolCalls = append(rawToolCalls, rawToolCall{contentIndex: len(stepContent), toolCall: toolCall})
+
 			delete(activeToolCalls, part.ID)
 
 		case StreamPartTypeToolResult:
@@ -1590,6 +1770,7 @@ func (a *agent) processStepStream(ctx context.Context, stream StreamResponse, op
 					ProviderExecuted: true,
 					ProviderMetadata: part.ProviderMetadata,
 				}
+
 				stepContent = append(stepContent, resultContent)
 				if opts.OnToolResult != nil {
 					err := opts.OnToolResult(resultContent)
@@ -1607,6 +1788,7 @@ func (a *agent) processStepStream(ctx context.Context, stream StreamResponse, op
 				Title:            part.Title,
 				ProviderMetadata: part.ProviderMetadata,
 			}
+
 			stepContent = append(stepContent, sourceContent)
 			if opts.OnSource != nil {
 				err := opts.OnSource(sourceContent)
@@ -1618,6 +1800,7 @@ func (a *agent) processStepStream(ctx context.Context, stream StreamResponse, op
 		case StreamPartTypeFinish:
 			stepUsage = part.Usage
 			stepFinishReason = part.FinishReason
+
 			stepProviderMetadata = part.ProviderMetadata
 			if opts.OnStreamFinish != nil {
 				err := opts.OnStreamFinish(part.Usage, part.FinishReason, part.ProviderMetadata)
@@ -1649,14 +1832,18 @@ func (a *agent) processStepStream(ctx context.Context, stream StreamResponse, op
 		copy(stepContent[at+1:], stepContent[at:])
 		stepContent[at] = c
 	}
+
 	inserted := 0
 	for _, raw := range rawToolCalls {
 		at := raw.contentIndex + inserted
+
 		toolCall := raw.toolCall
 		if abnormalFinish {
 			stepToolCalls = append(stepToolCalls, toolCall)
 			insertContent(at, toolCall)
+
 			inserted++
+
 			continue
 		}
 		// Provider-executed tool calls (e.g. web search) were already run by
@@ -1664,19 +1851,31 @@ func (a *agent) processStepStream(ctx context.Context, stream StreamResponse, op
 		// or dispatch them.
 		if toolCall.ProviderExecuted {
 			insertContent(at, toolCall)
+
 			inserted++
+
 			if opts.OnToolCall != nil {
 				err := opts.OnToolCall(toolCall)
 				if err != nil {
 					return stepExecutionResult{}, err
 				}
 			}
+
 			continue
 		}
 		// Validate and potentially repair the tool call
-		validatedToolCall := a.validateAndRepairToolCall(ctx, toolCall, stepTools, execProviderTools, a.settings.systemPrompt, stepInputMessages, opts.RepairToolCall)
+		validatedToolCall := a.validateAndRepairToolCall(
+			ctx,
+			toolCall,
+			stepTools,
+			execProviderTools,
+			a.settings.systemPrompt,
+			stepInputMessages,
+			opts.RepairToolCall,
+		)
 		stepToolCalls = append(stepToolCalls, validatedToolCall)
 		insertContent(at, validatedToolCall)
+
 		inserted++
 
 		if opts.OnToolCall != nil {
@@ -1694,7 +1893,10 @@ func (a *agent) processStepStream(ctx context.Context, stream StreamResponse, op
 
 		// Buffer dispatch until stream is fully consumed so that all
 		// OnToolCall callbacks complete before any tool result is written.
-		pendingDispatches = append(pendingDispatches, toolExecutionRequest{toolCall: validatedToolCall, parallel: isParallel})
+		pendingDispatches = append(
+			pendingDispatches,
+			toolExecutionRequest{toolCall: validatedToolCall, parallel: isParallel},
+		)
 	}
 
 	// Run the buffered calls now that every OnToolCall callback has fired.
@@ -1702,27 +1904,39 @@ func (a *agent) processStepStream(ctx context.Context, stream StreamResponse, op
 	// can accompany arguments that were cut short, and running those is how
 	// truncated input reaches tools (CHARM-2020).
 	toolResults := make([]ToolResultContent, 0, len(pendingDispatches))
+
 	if stepFinishReason == FinishReasonToolCalls {
-		var wg sync.WaitGroup
-		var mu sync.Mutex
+		var (
+			wg sync.WaitGroup
+			mu sync.Mutex
+		)
+
 		parallelSem := make(chan struct{}, 5)
+
 		run := func(req toolExecutionRequest) {
 			result := a.executeSingleTool(ctx, toolMap, execProviderToolMap, req.toolCall, opts.OnToolResult)
+
 			mu.Lock()
+
 			toolResults = append(toolResults, result)
 			mu.Unlock()
 		}
 		for _, req := range pendingDispatches {
 			if !req.parallel {
 				run(req)
+
 				continue
 			}
+
 			parallelSem <- struct{}{}
+
 			wg.Go(func() {
 				defer func() { <-parallelSem }()
+
 				run(req)
 			})
 		}
+
 		wg.Wait()
 	}
 
@@ -1740,23 +1954,23 @@ func (a *agent) processStepStream(ctx context.Context, stream StreamResponse, op
 		for i, req := range pendingDispatches {
 			positionByCallID[req.toolCall.ToolCallID] = i
 		}
+
 		slices.SortStableFunc(toolResults, func(a, b ToolResultContent) int {
 			return cmp.Compare(positionByCallID[a.ToolCallID], positionByCallID[b.ToolCallID])
 		})
+
 		for _, result := range toolResults {
 			stepContent = append(stepContent, result)
 		}
 	}
 
 	stepResult := StepResult{
-		Response: Response{
-			Content:          stepContent,
-			FinishReason:     stepFinishReason,
-			Usage:            stepUsage,
-			Warnings:         stepWarnings,
-			ProviderMetadata: stepProviderMetadata,
-		},
-		Messages: toResponseMessages(stepContent),
+		Content:          stepContent,
+		FinishReason:     stepFinishReason,
+		Usage:            stepUsage,
+		Warnings:         stepWarnings,
+		ProviderMetadata: stepProviderMetadata,
+		Messages:         toResponseMessages(stepContent),
 	}
 
 	// Determine if we should continue (has tool calls and not stopped)

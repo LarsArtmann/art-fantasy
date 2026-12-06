@@ -84,6 +84,7 @@ func TestRepairJSON(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
@@ -130,6 +131,7 @@ func TestRepairJSONMultipleTopLevel(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
@@ -142,6 +144,7 @@ func TestRepairJSONEnsureASCII(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
+
 	want := "{\"test_中国人_ascii\": \"统一码\"}"
 	if got != want {
 		t.Fatalf("got %q want %q", got, want)
@@ -202,6 +205,7 @@ func TestRepairJSONStreamStable(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
@@ -278,6 +282,7 @@ func TestLoads(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("got %#v want %#v", got, tc.want)
 			}
@@ -312,6 +317,7 @@ func TestRepairJSONSkipJSONLoads(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
@@ -322,6 +328,7 @@ func TestRepairJSONSkipJSONLoads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
+
 	want := map[string]any{
 		"key":  true,
 		"key2": false,
@@ -370,9 +377,11 @@ func TestRepairJSONWithLog(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if !reflect.DeepEqual(gotValue, tc.wantValue) {
 				t.Fatalf("got %#v want %#v", gotValue, tc.wantValue)
 			}
+
 			if !reflect.DeepEqual(gotLog, tc.wantLog) {
 				t.Fatalf("got %#v want %#v", gotLog, tc.wantLog)
 			}
@@ -394,13 +403,16 @@ func TestRepairJSONKeepsValidDuplicateKeyValue(t *testing.T) {
 		if err != nil {
 			t.Fatalf("RepairJSON(%s): %v", input, err)
 		}
+
 		var got, want any
 		if err := json.Unmarshal([]byte(repaired), &got); err != nil {
 			t.Fatalf("repaired %s is not valid JSON: %v", repaired, err)
 		}
+
 		if err := json.Unmarshal([]byte(input), &want); err != nil {
 			t.Fatalf("input %s is not valid JSON: %v", input, err)
 		}
+
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("RepairJSON(%s) = %s decodes to %#v, want %#v", input, repaired, got, want)
 		}
@@ -470,6 +482,7 @@ func TestRepairJSONStrict(t *testing.T) {
 			if err == nil {
 				t.Fatalf("expected error")
 			}
+
 			if !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("got %q want %q", err.Error(), tc.wantErr)
 			}
@@ -511,6 +524,7 @@ func TestParseArrayObjects(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("got %#v want %#v", got, tc.want)
 			}
@@ -652,6 +666,7 @@ func TestParseArrayEdgeCases(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
@@ -688,6 +703,7 @@ func TestParseArrayMissingQuotes(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
@@ -744,6 +760,7 @@ func TestParseComment(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
@@ -1028,6 +1045,7 @@ func TestParseNumberEdgeCases(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
@@ -1077,6 +1095,7 @@ func TestParseObjectObjects(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("got %#v want %#v", got, tc.want)
 			}
@@ -1283,6 +1302,7 @@ func TestParseObjectEdgeCases(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
@@ -1344,6 +1364,7 @@ func TestParseObjectMergeAtEnd(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
@@ -1390,6 +1411,7 @@ func TestParseStringBasics(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
@@ -1474,6 +1496,7 @@ func TestTopLevelString(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
@@ -1521,6 +1544,7 @@ func TestTopLevelStringOptions(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
@@ -1534,10 +1558,12 @@ func TestTopLevelStringIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
+
 	twice, err := RepairJSON(once)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
+
 	if once != `"str"` || twice != once {
 		t.Fatalf("first pass %q, second pass %q", once, twice)
 	}
@@ -1567,10 +1593,12 @@ func TestLoadsTopLevelString(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			str, ok := got.(string)
 			if !ok {
 				t.Fatalf("got %#v (%T) want the string %q", got, got, tc.want)
 			}
+
 			if str != tc.want {
 				t.Fatalf("got %q want %q", str, tc.want)
 			}
@@ -1692,6 +1720,7 @@ func TestMissingAndMixedQuotes(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
@@ -1855,10 +1884,12 @@ func TestEscaping(t *testing.T) {
 			if tc.name == "unicode_escape_skip_loads" {
 				opts = append(opts, WithSkipJSONLoads())
 			}
+
 			got, err := RepairJSON(tc.input, opts...)
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
@@ -1895,6 +1926,7 @@ func TestMarkdown(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
@@ -1936,6 +1968,7 @@ func TestLeadingTrailingCharacters(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
@@ -1977,6 +2010,7 @@ func TestStringJSONLLMBlock(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
@@ -2028,6 +2062,7 @@ func TestParseBooleanOrNull(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("got %#v want %#v", got, tc.want)
 			}
@@ -2057,6 +2092,7 @@ func TestParseBooleanOrNull(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
@@ -2137,6 +2173,7 @@ func TestRepairJSONUnicodeSurrogatePairs(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
+
 			if got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
@@ -2158,18 +2195,22 @@ func TestRepairJSONUnicodeMatchesStdlib(t *testing.T) {
 	}
 	for _, raw := range nonASCII {
 		input := `{"key": ` + raw + `}`
+
 		var want any
 		if err := json.Unmarshal([]byte(input), &want); err != nil {
 			t.Fatalf("input %q is not valid json: %v", input, err)
 		}
+
 		repaired, err := RepairJSON(input)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
+
 		var got any
 		if err := json.Unmarshal([]byte(repaired), &got); err != nil {
 			t.Fatalf("repaired %q is not valid json: %v", repaired, err)
 		}
+
 		if !reflect.DeepEqual(want, got) {
 			t.Fatalf("input %q repaired %q: got %#v want %#v", input, repaired, got, want)
 		}
@@ -2188,10 +2229,12 @@ func TestRepairJSONIdempotentOnOwnOutput(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
+
 		second, err := RepairJSON(first)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
+
 		if first != second {
 			t.Fatalf("input %q: first %q second %q", input, first, second)
 		}

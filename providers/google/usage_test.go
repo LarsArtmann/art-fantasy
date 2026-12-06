@@ -9,6 +9,7 @@ import (
 func TestMapUsage(t *testing.T) {
 	t.Run("vertex shape: thoughts disjoint from candidates", func(t *testing.T) {
 		lm := languageModel{providerOptions: options{backend: genai.BackendVertexAI}}
+
 		u := lm.mapUsage(&genai.GenerateContentResponseUsageMetadata{
 			PromptTokenCount:     100,
 			CandidatesTokenCount: 50,
@@ -18,6 +19,7 @@ func TestMapUsage(t *testing.T) {
 		if u.OutputTokens != 80 {
 			t.Fatalf("expected output 50+30=80, got %d", u.OutputTokens)
 		}
+
 		if u.ReasoningTokens != 30 {
 			t.Fatalf("expected reasoning 30, got %d", u.ReasoningTokens)
 		}
@@ -25,6 +27,7 @@ func TestMapUsage(t *testing.T) {
 
 	t.Run("ai studio shape: candidates include thoughts", func(t *testing.T) {
 		lm := languageModel{providerOptions: options{backend: genai.BackendGeminiAPI}}
+
 		u := lm.mapUsage(&genai.GenerateContentResponseUsageMetadata{
 			PromptTokenCount:     100,
 			CandidatesTokenCount: 80, // 50 visible + 30 thoughts
@@ -34,6 +37,7 @@ func TestMapUsage(t *testing.T) {
 		if u.OutputTokens != 80 {
 			t.Fatalf("expected output unchanged at 80, got %d", u.OutputTokens)
 		}
+
 		if u.ReasoningTokens != 30 {
 			t.Fatalf("expected reasoning 30, got %d", u.ReasoningTokens)
 		}
@@ -41,6 +45,7 @@ func TestMapUsage(t *testing.T) {
 
 	t.Run("tool use prompt tokens count as prompt in the discriminant", func(t *testing.T) {
 		lm := languageModel{providerOptions: options{backend: genai.BackendGeminiAPI}}
+
 		u := lm.mapUsage(&genai.GenerateContentResponseUsageMetadata{
 			PromptTokenCount:        100,
 			ToolUsePromptTokenCount: 20,
@@ -55,6 +60,7 @@ func TestMapUsage(t *testing.T) {
 
 	t.Run("no thoughts leaves output untouched", func(t *testing.T) {
 		lm := languageModel{providerOptions: options{backend: genai.BackendVertexAI}}
+
 		u := lm.mapUsage(&genai.GenerateContentResponseUsageMetadata{
 			PromptTokenCount:     100,
 			CandidatesTokenCount: 50,
@@ -63,6 +69,7 @@ func TestMapUsage(t *testing.T) {
 		if u.OutputTokens != 50 {
 			t.Fatalf("expected output 50, got %d", u.OutputTokens)
 		}
+
 		if u.ReasoningTokens != 0 {
 			t.Fatalf("expected reasoning 0, got %d", u.ReasoningTokens)
 		}

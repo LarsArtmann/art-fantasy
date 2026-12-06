@@ -22,6 +22,7 @@ func TestOpenAICommon(t *testing.T) {
 	for _, m := range openaiTestModels {
 		pairs = append(pairs, builderPair{m.name, openAIBuilder(m.model), nil, nil})
 	}
+
 	testCommon(t, pairs)
 }
 
@@ -30,6 +31,7 @@ func TestOpenAIObjectGeneration(t *testing.T) {
 	for _, m := range openaiTestModels {
 		pairs = append(pairs, builderPair{m.name, openAIBuilder(m.model), nil, nil})
 	}
+
 	testObjectGeneration(t, pairs)
 }
 
@@ -42,6 +44,7 @@ func openAIBuilder(model string) builderFunc {
 		if err != nil {
 			return nil, err
 		}
+
 		return provider.LanguageModel(t.Context(), model)
 	}
 }

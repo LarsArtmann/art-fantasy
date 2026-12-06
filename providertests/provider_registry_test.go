@@ -91,7 +91,7 @@ func TestProviderRegistry_Serialization_OpenAIResponses(t *testing.T) {
 	require.NotNil(t, reqOpts.PromptCacheKey)
 	require.Equal(t, "cache-key-1", *reqOpts.PromptCacheKey)
 	require.NotNil(t, reqOpts.ParallelToolCalls)
-	require.Equal(t, true, *reqOpts.ParallelToolCalls)
+	require.True(t, *reqOpts.ParallelToolCalls)
 }
 
 func TestProviderRegistry_Serialization_OpenAIResponsesReasoningMetadata(t *testing.T) {
@@ -120,7 +120,7 @@ func TestProviderRegistry_Serialization_OpenAIResponsesReasoningMetadata(t *test
 		} `json:"content"`
 	}
 	require.NoError(t, json.Unmarshal(data, &raw))
-	require.Greater(t, len(raw.Content), 0)
+	require.NotEmpty(t, raw.Content)
 	tc := raw.Content[0]
 	pm, ok := tc.Data["provider_metadata"].(map[string]any)
 	require.True(t, ok)
@@ -168,7 +168,7 @@ func TestProviderRegistry_Serialization_AnthropicOptions(t *testing.T) {
 	opt, ok := got.(*anthropic.ProviderOptions)
 	require.True(t, ok)
 	require.NotNil(t, opt.SendReasoning)
-	require.Equal(t, true, *opt.SendReasoning)
+	require.True(t, *opt.SendReasoning)
 }
 
 func TestProviderRegistry_Serialization_GoogleOptions(t *testing.T) {
@@ -231,7 +231,7 @@ func TestProviderRegistry_Serialization_OpenRouterOptions(t *testing.T) {
 	opt, ok := got.(*openrouter.ProviderOptions)
 	require.True(t, ok)
 	require.NotNil(t, opt.IncludeUsage)
-	require.Equal(t, true, *opt.IncludeUsage)
+	require.True(t, *opt.IncludeUsage)
 	require.NotNil(t, opt.User)
 	require.Equal(t, "test-user", *opt.User)
 }
@@ -301,7 +301,7 @@ func TestProviderRegistry_MultiProvider(t *testing.T) {
 	require.True(t, ok)
 	anthropicData, ok := anthropicOpt.(*anthropic.ProviderOptions)
 	require.True(t, ok)
-	require.Equal(t, true, *anthropicData.SendReasoning)
+	require.True(t, *anthropicData.SendReasoning)
 }
 
 func TestProviderRegistry_ErrorHandling(t *testing.T) {
@@ -318,6 +318,7 @@ func TestProviderRegistry_ErrorHandling(t *testing.T) {
 		}`
 
 		var msg fantasy.Message
+
 		err := json.Unmarshal([]byte(invalidJSON), &msg)
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "unknown provider data type")
@@ -333,6 +334,7 @@ func TestProviderRegistry_ErrorHandling(t *testing.T) {
 		}`
 
 		var msg fantasy.Message
+
 		err := json.Unmarshal([]byte(invalidJSON), &msg)
 		require.Error(t, err)
 	})
@@ -374,6 +376,7 @@ func TestProviderRegistry_AllTypesRegistered(t *testing.T) {
 			require.NoError(t, err)
 
 			var decoded fantasy.Message
+
 			err = json.Unmarshal(data, &decoded)
 			require.NoError(t, err)
 
@@ -416,6 +419,7 @@ func TestProviderRegistry_AllTypesRegistered(t *testing.T) {
 			require.NoError(t, err)
 
 			var decoded fantasy.Response
+
 			err = json.Unmarshal(data, &decoded)
 			require.NoError(t, err)
 

@@ -4,7 +4,7 @@ package schema
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"reflect"
 	"slices"
@@ -69,6 +69,7 @@ func ToParameters(s Schema) map[string]any {
 	for name, propSchema := range s.Properties {
 		result[name] = ToMap(*propSchema)
 	}
+
 	return result
 }
 
@@ -86,6 +87,7 @@ func generateSchemaRecursive(t reflect.Type, visited map[reflect.Type]bool) Sche
 	if visited[t] {
 		return Schema{Type: "object"}
 	}
+
 	visited[t] = true
 	defer delete(visited, t)
 
@@ -101,6 +103,7 @@ func generateSchemaRecursive(t reflect.Type, visited map[reflect.Type]bool) Sche
 		return Schema{Type: "boolean"}
 	case reflect.Slice, reflect.Array:
 		itemSchema := generateSchemaRecursive(t.Elem(), visited)
+
 		return Schema{
 			Type:  "array",
 			Items: &itemSchema,
@@ -114,17 +117,18 @@ func generateSchemaRecursive(t reflect.Type, visited map[reflect.Type]bool) Sche
 					"*": &valueSchema,
 				},
 			}
+
 			return schema
 		}
+
 		return Schema{Type: "object"}
 	case reflect.Struct:
 		schema := Schema{
 			Type:       "object",
 			Properties: make(map[string]*Schema),
 		}
-		for field := range t.Fields() {
-			field := field
 
+		for field := range t.Fields() {
 			if !field.IsExported() {
 				continue
 			}
@@ -158,6 +162,7 @@ func generateSchemaRecursive(t reflect.Type, visited map[reflect.Type]bool) Sche
 
 			if enumTag := field.Tag.Get("enum"); enumTag != "" {
 				enumValues := strings.Split(enumTag, ",")
+
 				fieldSchema.Enum = make([]any, len(enumValues))
 				for i, v := range enumValues {
 					fieldSchema.Enum[i] = strings.TrimSpace(v)
@@ -220,6 +225,7 @@ func ToMap(schema Schema) map[string]any {
 		for name, propSchema := range schema.Properties {
 			props[name] = ToMap(*propSchema)
 		}
+
 		result["properties"] = props
 	}
 
@@ -235,6 +241,7 @@ func ToMap(schema Schema) map[string]any {
 				itemsMap["type"] = "object"
 			}
 		}
+
 		result["items"] = itemsMap
 	}
 
@@ -280,9 +287,11 @@ func (e *ParseError) Error() string {
 	if e.ValidationError != nil {
 		return fmt.Sprintf("object validation failed: %v", e.ValidationError)
 	}
+
 	if e.ParseError != nil {
 		return fmt.Sprintf("failed to parse object: %v", e.ParseError)
 	}
+
 	return "failed to generate object"
 }
 
@@ -319,6 +328,7 @@ func validateAgainstSchema(obj any, schema Schema) error {
 	}
 
 	compiler := jsonschema.NewCompiler()
+
 	validator, err := compiler.Compile(jsonSchemaBytes)
 	if err != nil {
 		return fmt.Errorf("invalid schema: %w", err)
@@ -330,6 +340,7 @@ func validateAgainstSchema(obj any, schema Schema) error {
 		for field, validationErr := range result.Errors {
 			errMsgs = append(errMsgs, fmt.Sprintf("%s: %s", field, validationErr.Message))
 		}
+
 		return fmt.Errorf("validation failed: %s", strings.Join(errMsgs, "; "))
 	}
 
@@ -378,6 +389,7 @@ func ParseAndValidateWithRepair(
 					return obj2, nil
 				}
 			}
+
 			return nil, &ParseError{
 				RawText:    repairedText,
 				ParseError: parseErr2,
@@ -393,12 +405,15 @@ func ParseAndValidateWithRepair(
 
 func toSnakeCase(s string) string {
 	var result strings.Builder
+
 	for i, r := range s {
 		if i > 0 && r >= 'A' && r <= 'Z' {
 			result.WriteByte('_')
 		}
+
 		result.WriteRune(r)
 	}
+
 	return strings.ToLower(result.String())
 }
 
@@ -426,6 +441,7 @@ func Normalize(node map[string]any) {
 				node["items"] = map[string]any{}
 			}
 		}
+
 		return
 	}
 
@@ -435,8 +451,10 @@ func Normalize(node map[string]any) {
 		if t == "array" {
 			variant["items"] = map[string]any{}
 		}
+
 		anyOf = append(anyOf, variant)
 	}
+
 	delete(node, "type")
 	node["anyOf"] = anyOf
 }

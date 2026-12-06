@@ -34,10 +34,12 @@ func betaRequestOptions(flags []string) []option.RequestOption {
 	if len(flags) == 0 {
 		return nil
 	}
+
 	opts := []option.RequestOption{option.WithQuery("beta", "true")}
 	for _, flag := range flags {
 		opts = append(opts, option.WithHeaderAdd("anthropic-beta", flag))
 	}
+
 	return opts
 }
 
@@ -45,14 +47,17 @@ func thinkingDisplay(providerOptions *ProviderOptions, modelID string) (Thinking
 	if providerOptions != nil && providerOptions.ThinkingDisplay != nil && *providerOptions.ThinkingDisplay != "" {
 		return *providerOptions.ThinkingDisplay, true
 	}
+
 	if defaultsToOmittedThinkingDisplay(modelID) {
 		return ThinkingDisplaySummarized, true
 	}
+
 	return "", false
 }
 
 func defaultsToAdaptiveThinking(model string) bool {
 	model = strings.ToLower(strings.TrimSpace(model))
+
 	return strings.Contains(model, "claude-mythos-preview")
 }
 
@@ -87,11 +92,13 @@ func defaultsToOmittedThinkingDisplay(model string) bool {
 	if defaultsToAdaptiveThinking(model) || defaultsToOmittedOpusThinkingDisplay(model) {
 		return true
 	}
+
 	for _, family := range omittedThinkingDisplayFamilies {
 		if strings.Contains(model, family) {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -105,10 +112,13 @@ func defaultsToOmittedOpusThinkingDisplay(model string) bool {
 	for versionEnd < len(suffix) && suffix[versionEnd] >= '0' && suffix[versionEnd] <= '9' {
 		versionEnd++
 	}
+
 	if versionEnd == 0 || versionEnd > 2 {
 		return false
 	}
+
 	minor, err := strconv.Atoi(suffix[:versionEnd])
+
 	return err == nil && minor >= 7
 }
 
@@ -122,6 +132,7 @@ func buildRequestOptions(call fantasy.Call, rawTools []json.RawMessage, betaFlag
 	}
 
 	reqOpts := callUARequestOptions(call)
+
 	reqOpts = append(reqOpts, callHeadersRequestOptions(call)...)
 	if len(rawTools) > 0 {
 		// Tools are injected as raw JSON rather than via params.Tools
@@ -130,12 +141,15 @@ func buildRequestOptions(call fantasy.Call, rawTools []json.RawMessage, betaFlag
 		// this will need updating.
 		reqOpts = append(reqOpts, option.WithJSONSet("tools", rawTools))
 	}
+
 	for k, v := range providerOptions.ExtraBody {
 		reqOpts = append(reqOpts, option.WithJSONSet(k, v))
 	}
+
 	if len(betaFlags) > 0 {
 		reqOpts = append(reqOpts, betaRequestOptions(betaFlags)...)
 	}
+
 	return reqOpts
 }
 
@@ -186,7 +200,9 @@ func New(opts ...Option) (fantasy.Provider, error) {
 	if !providerOptions.useBedrock {
 		providerOptions.baseURL = cmp.Or(providerOptions.baseURL, DefaultURL)
 	}
+
 	providerOptions.name = cmp.Or(providerOptions.name, Name)
+
 	return &provider{options: providerOptions}, nil
 }
 
@@ -269,6 +285,7 @@ func WithObjectMode(om fantasy.ObjectMode) Option {
 		if om == fantasy.ObjectModeJSON {
 			om = fantasy.ObjectModeAuto
 		}
+
 		o.objectMode = om
 	}
 }
@@ -280,23 +297,29 @@ func (a *provider) LanguageModel(ctx context.Context, modelID string) (fantasy.L
 	if a.options.apiKey != "" && !a.options.useBedrock {
 		clientOptions = append(clientOptions, option.WithAPIKey(a.options.apiKey))
 	}
+
 	if !a.options.useBedrock && a.options.baseURL != "" {
 		clientOptions = append(clientOptions, option.WithBaseURL(a.options.baseURL))
 	}
+
 	defaultUA := httpheaders.DefaultUserAgent(fantasy.Version)
+
 	resolved := httpheaders.ResolveHeaders(a.options.headers, a.options.userAgent, defaultUA)
 	for key, value := range resolved {
 		clientOptions = append(clientOptions, option.WithHeader(key, value))
 	}
+
 	if a.options.client != nil {
 		clientOptions = append(clientOptions, option.WithHTTPClient(a.options.client))
 	}
+
 	if a.options.vertexProject != "" && a.options.vertexLocation != "" {
 		var credentials *google.Credentials
 		if a.options.skipAuth {
 			credentials = &google.Credentials{TokenSource: &googleDummyTokenSource{}}
 		} else {
 			var err error
+
 			credentials, err = google.FindDefaultCredentials(ctx, VertexAuthScope)
 			if err != nil {
 				return nil, err
@@ -313,6 +336,7 @@ func (a *provider) LanguageModel(ctx context.Context, modelID string) (fantasy.L
 			),
 		)
 	}
+
 	if a.options.useBedrock {
 		if a.options.skipAuth || a.options.apiKey != "" {
 			clientOptions = append(
@@ -336,10 +360,12 @@ func (a *provider) LanguageModel(ctx context.Context, modelID string) (fantasy.L
 				)
 			}
 		}
+
 		if a.options.baseURL != "" {
 			clientOptions = append(clientOptions, option.WithBaseURL(a.options.baseURL))
 		}
 	}
+
 	return languageModel{
 		modelID:  modelID,
 		provider: a.options.name,
@@ -373,17 +399,23 @@ func (a languageModel) prepareParams(call fantasy.Call) (
 	err error,
 ) {
 	params = &anthropic.MessageNewParams{}
+
 	providerOptions := &ProviderOptions{}
 	if v, ok := call.ProviderOptions[Name]; ok {
 		providerOptions, ok = v.(*ProviderOptions)
 		if !ok {
-			return nil, nil, nil, nil, &fantasy.Error{Title: "invalid argument", Message: "anthropic provider options should be *anthropic.ProviderOptions"}
+			return nil, nil, nil, nil, &fantasy.Error{
+				Title:   "invalid argument",
+				Message: "anthropic provider options should be *anthropic.ProviderOptions",
+			}
 		}
 	}
+
 	sendReasoning := true
 	if providerOptions.SendReasoning != nil {
 		sendReasoning = *providerOptions.SendReasoning
 	}
+
 	systemBlocks, messages, warnings := toPrompt(call.Prompt, sendReasoning)
 
 	if call.FrequencyPenalty != nil {
@@ -392,6 +424,7 @@ func (a languageModel) prepareParams(call fantasy.Call) (
 			Setting: "FrequencyPenalty",
 		})
 	}
+
 	if call.PresencePenalty != nil {
 		warnings = append(warnings, fantasy.CallWarning{
 			Type:    fantasy.CallWarningTypeUnsupportedSetting,
@@ -411,9 +444,11 @@ func (a languageModel) prepareParams(call fantasy.Call) (
 	if call.Temperature != nil {
 		params.Temperature = param.NewOpt(*call.Temperature)
 	}
+
 	if call.TopK != nil {
 		params.TopK = param.NewOpt(*call.TopK)
 	}
+
 	if call.TopP != nil {
 		params.TopP = param.NewOpt(*call.TopP)
 	}
@@ -424,20 +459,24 @@ func (a languageModel) prepareParams(call fantasy.Call) (
 		params.OutputConfig = anthropic.OutputConfigParam{
 			Effort: anthropic.OutputConfigEffort(effort),
 		}
+
 		adaptive := anthropic.ThinkingConfigAdaptiveParam{}
 		if display, ok := thinkingDisplay(providerOptions, a.modelID); ok {
 			setThinkingDisplay(&adaptive, display)
 		}
+
 		params.Thinking.OfAdaptive = &adaptive
 	case providerOptions.Thinking != nil:
 		if providerOptions.Thinking.BudgetTokens == 0 {
 			return nil, nil, nil, nil, &fantasy.Error{Title: "no budget", Message: "thinking requires budget"}
 		}
+
 		if requiresAdaptiveThinking(a.modelID) {
 			adaptive := anthropic.ThinkingConfigAdaptiveParam{}
 			if display, ok := thinkingDisplay(providerOptions, a.modelID); ok {
 				setThinkingDisplay(&adaptive, display)
 			}
+
 			params.Thinking.OfAdaptive = &adaptive
 		} else {
 			params.Thinking = anthropic.ThinkingConfigParamOfEnabled(providerOptions.Thinking.BudgetTokens)
@@ -445,24 +484,30 @@ func (a languageModel) prepareParams(call fantasy.Call) (
 				setThinkingDisplay(params.Thinking.OfEnabled, display)
 			}
 		}
+
 		if call.Temperature != nil {
 			params.Temperature = param.Opt[float64]{}
+
 			warnings = append(warnings, fantasy.CallWarning{
 				Type:    fantasy.CallWarningTypeUnsupportedSetting,
 				Setting: "temperature",
 				Details: "temperature is not supported when thinking is enabled",
 			})
 		}
+
 		if call.TopP != nil {
 			params.TopP = param.Opt[float64]{}
+
 			warnings = append(warnings, fantasy.CallWarning{
 				Type:    fantasy.CallWarningTypeUnsupportedSetting,
 				Setting: "TopP",
 				Details: "TopP is not supported when thinking is enabled",
 			})
 		}
+
 		if call.TopK != nil {
 			params.TopK = param.Opt[int64]{}
+
 			warnings = append(warnings, fantasy.CallWarning{
 				Type:    fantasy.CallWarningTypeUnsupportedSetting,
 				Setting: "TopK",
@@ -474,6 +519,7 @@ func (a languageModel) prepareParams(call fantasy.Call) (
 		if display, ok := thinkingDisplay(providerOptions, a.modelID); ok {
 			setThinkingDisplay(&adaptive, display)
 		}
+
 		params.Thinking.OfAdaptive = &adaptive
 	}
 
@@ -482,12 +528,17 @@ func (a languageModel) prepareParams(call fantasy.Call) (
 		if providerOptions.DisableParallelToolUse != nil {
 			disableParallelToolUse = *providerOptions.DisableParallelToolUse
 		}
-		var toolChoice *anthropic.ToolChoiceUnionParam
-		var toolWarnings []fantasy.CallWarning
+
+		var (
+			toolChoice   *anthropic.ToolChoiceUnionParam
+			toolWarnings []fantasy.CallWarning
+		)
+
 		rawTools, toolChoice, toolWarnings, betaFlags = a.toTools(call.Tools, call.ToolChoice, disableParallelToolUse)
 		if toolChoice != nil {
 			params.ToolChoice = *toolChoice
 		}
+
 		warnings = append(warnings, toolWarnings...)
 	}
 
@@ -505,6 +556,7 @@ func GetCacheControl(providerOptions fantasy.ProviderOptions) *CacheControl {
 			return &options.CacheControl
 		}
 	}
+
 	return nil
 }
 
@@ -515,6 +567,7 @@ func GetReasoningMetadata(providerOptions fantasy.ProviderOptions) *ReasoningOpt
 			return reasoning
 		}
 	}
+
 	return nil
 }
 
@@ -553,6 +606,7 @@ func groupIntoBlocks(prompt fantasy.Prompt) []*messageBlock {
 				}
 				blocks = append(blocks, currentBlock)
 			}
+
 			currentBlock.Messages = append(currentBlock.Messages, msg)
 		case fantasy.MessageRoleUser:
 			if currentBlock == nil || currentBlock.Role != fantasy.MessageRoleUser {
@@ -562,6 +616,7 @@ func groupIntoBlocks(prompt fantasy.Prompt) []*messageBlock {
 				}
 				blocks = append(blocks, currentBlock)
 			}
+
 			currentBlock.Messages = append(currentBlock.Messages, msg)
 		case fantasy.MessageRoleAssistant:
 			if currentBlock == nil || currentBlock.Role != fantasy.MessageRoleAssistant {
@@ -571,6 +626,7 @@ func groupIntoBlocks(prompt fantasy.Prompt) []*messageBlock {
 				}
 				blocks = append(blocks, currentBlock)
 			}
+
 			currentBlock.Messages = append(currentBlock.Messages, msg)
 		case fantasy.MessageRoleTool:
 			if currentBlock == nil || currentBlock.Role != fantasy.MessageRoleUser {
@@ -580,9 +636,11 @@ func groupIntoBlocks(prompt fantasy.Prompt) []*messageBlock {
 				}
 				blocks = append(blocks, currentBlock)
 			}
+
 			currentBlock.Messages = append(currentBlock.Messages, msg)
 		}
 	}
+
 	return blocks
 }
 
@@ -592,24 +650,30 @@ func anyToStringSlice(v any) []string {
 		if len(typed) == 0 {
 			return nil
 		}
+
 		out := make([]string, len(typed))
 		copy(out, typed)
+
 		return out
 	case []any:
 		if len(typed) == 0 {
 			return nil
 		}
+
 		out := make([]string, 0, len(typed))
 		for _, item := range typed {
 			s, ok := item.(string)
 			if !ok || s == "" {
 				continue
 			}
+
 			out = append(out, s)
 		}
+
 		if len(out) == 0 {
 			return nil
 		}
+
 		return out
 	default:
 		return nil
@@ -625,9 +689,11 @@ func asProviderDefinedTool(tool fantasy.Tool) (fantasy.ProviderDefinedTool, bool
 	if pdt, ok := tool.(fantasy.ProviderDefinedTool); ok {
 		return pdt, true
 	}
+
 	if ept, ok := tool.(fantasy.ExecutableProviderTool); ok {
 		return ept.Definition(), true
 	}
+
 	return fantasy.ProviderDefinedTool{}, false
 }
 
@@ -648,6 +714,7 @@ func anyToInt64(v any) (int64, bool) {
 		if u64 > math.MaxInt64 {
 			return 0, false
 		}
+
 		return int64(u64), true
 	case uint8:
 		return int64(typed), true
@@ -659,23 +726,29 @@ func anyToInt64(v any) (int64, bool) {
 		if typed > math.MaxInt64 {
 			return 0, false
 		}
+
 		return int64(typed), true
 	case float32:
 		f := float64(typed)
-		if math.Trunc(f) != f || math.IsNaN(f) || math.IsInf(f, 0) || f < -maxExactIntFloat64 || f > maxExactIntFloat64 {
+		if math.Trunc(f) != f || math.IsNaN(f) || math.IsInf(f, 0) || f < -maxExactIntFloat64 ||
+			f > maxExactIntFloat64 {
 			return 0, false
 		}
+
 		return int64(f), true
 	case float64:
-		if math.Trunc(typed) != typed || math.IsNaN(typed) || math.IsInf(typed, 0) || typed < -maxExactIntFloat64 || typed > maxExactIntFloat64 {
+		if math.Trunc(typed) != typed || math.IsNaN(typed) || math.IsInf(typed, 0) || typed < -maxExactIntFloat64 ||
+			typed > maxExactIntFloat64 {
 			return 0, false
 		}
+
 		return int64(typed), true
 	case json.Number:
 		parsed, err := typed.Int64()
 		if err != nil {
 			return 0, false
 		}
+
 		return parsed, true
 	default:
 		return 0, false
@@ -688,47 +761,61 @@ func anyToUserLocation(v any) *UserLocation {
 		return typed
 	case UserLocation:
 		loc := typed
+
 		return &loc
 	case map[string]any:
 		loc := &UserLocation{}
 		if city, ok := typed["city"].(string); ok {
 			loc.City = city
 		}
+
 		if region, ok := typed["region"].(string); ok {
 			loc.Region = region
 		}
+
 		if country, ok := typed["country"].(string); ok {
 			loc.Country = country
 		}
+
 		if timezone, ok := typed["timezone"].(string); ok {
 			loc.Timezone = timezone
 		}
+
 		if loc.City == "" && loc.Region == "" && loc.Country == "" && loc.Timezone == "" {
 			return nil
 		}
+
 		return loc
 	default:
 		return nil
 	}
 }
 
-func (a languageModel) toTools(tools []fantasy.Tool, toolChoice *fantasy.ToolChoice, disableParallelToolCalls bool) (rawTools []json.RawMessage, anthropicToolChoice *anthropic.ToolChoiceUnionParam, warnings []fantasy.CallWarning, betaFlags []string) {
+func (a languageModel) toTools(
+	tools []fantasy.Tool,
+	toolChoice *fantasy.ToolChoice,
+	disableParallelToolCalls bool,
+) (rawTools []json.RawMessage, anthropicToolChoice *anthropic.ToolChoiceUnionParam, warnings []fantasy.CallWarning, betaFlags []string) {
 	for _, tool := range tools {
 		if tool.GetType() == fantasy.ToolTypeFunction {
 			ft, ok := tool.(fantasy.FunctionTool)
 			if !ok {
 				continue
 			}
+
 			required := []string{}
+
 			var properties any
 			if props, ok := ft.InputSchema["properties"]; ok {
 				properties = props
 			}
+
 			if req, ok := ft.InputSchema["required"]; ok {
 				if reqArr, ok := req.([]string); ok {
 					required = reqArr
 				}
 			}
+
 			cacheControl := GetCacheControl(ft.ProviderOptions)
 
 			anthropicTool := anthropic.ToolParam{
@@ -742,6 +829,7 @@ func (a languageModel) toTools(tools []fantasy.Tool, toolChoice *fantasy.ToolCho
 			if cacheControl != nil {
 				anthropicTool.CacheControl = anthropic.NewCacheControlEphemeralParam()
 			}
+
 			raw, err := json.Marshal(anthropic.ToolUnionParam{OfTool: &anthropicTool})
 			if err != nil {
 				warnings = append(warnings, fantasy.CallWarning{
@@ -749,46 +837,60 @@ func (a languageModel) toTools(tools []fantasy.Tool, toolChoice *fantasy.ToolCho
 					Tool:    tool,
 					Message: fmt.Sprintf("failed to marshal function tool: %v", err),
 				})
+
 				continue
 			}
+
 			rawTools = append(rawTools, raw)
+
 			continue
 		}
+
 		if tool.GetType() == fantasy.ToolTypeProviderDefined {
 			pt, ok := asProviderDefinedTool(tool)
 			if !ok {
 				continue
 			}
+
 			switch pt.ID {
 			case "web_search":
 				webSearchTool := anthropic.WebSearchTool20250305Param{}
+
 				if pt.Args != nil {
 					if domains := anyToStringSlice(pt.Args["allowed_domains"]); len(domains) > 0 {
 						webSearchTool.AllowedDomains = domains
 					}
+
 					if domains := anyToStringSlice(pt.Args["blocked_domains"]); len(domains) > 0 {
 						webSearchTool.BlockedDomains = domains
 					}
+
 					if maxUses, ok := anyToInt64(pt.Args["max_uses"]); ok && maxUses > 0 {
 						webSearchTool.MaxUses = param.NewOpt(maxUses)
 					}
+
 					if loc := anyToUserLocation(pt.Args["user_location"]); loc != nil {
 						var ulp anthropic.UserLocationParam
 						if loc.City != "" {
 							ulp.City = param.NewOpt(loc.City)
 						}
+
 						if loc.Region != "" {
 							ulp.Region = param.NewOpt(loc.Region)
 						}
+
 						if loc.Country != "" {
 							ulp.Country = param.NewOpt(loc.Country)
 						}
+
 						if loc.Timezone != "" {
 							ulp.Timezone = param.NewOpt(loc.Timezone)
 						}
+
 						webSearchTool.UserLocation = ulp
 					}
 				}
+
 				raw, err := json.Marshal(anthropic.ToolUnionParam{
 					OfWebSearchTool20250305: &webSearchTool,
 				})
@@ -798,11 +900,15 @@ func (a languageModel) toTools(tools []fantasy.Tool, toolChoice *fantasy.ToolCho
 						Tool:    tool,
 						Message: fmt.Sprintf("failed to marshal web search tool: %v", err),
 					})
+
 					continue
 				}
+
 				rawTools = append(rawTools, raw)
+
 				continue
 			}
+
 			if IsComputerUseTool(tool) {
 				raw, err := computerUseToolJSON(pt)
 				if err != nil {
@@ -811,8 +917,10 @@ func (a languageModel) toTools(tools []fantasy.Tool, toolChoice *fantasy.ToolCho
 						Tool:    tool,
 						Message: fmt.Sprintf("failed to build computer use tool: %v", err),
 					})
+
 					continue
 				}
+
 				version, ok := getComputerUseVersion(pt)
 				if ok {
 					flag, err := computerUseBetaFlag(version)
@@ -822,20 +930,27 @@ func (a languageModel) toTools(tools []fantasy.Tool, toolChoice *fantasy.ToolCho
 							Tool:    tool,
 							Message: fmt.Sprintf("unsupported computer use version: %v", err),
 						})
+
 						continue
 					}
+
 					betaFlags = append(betaFlags, flag)
 				}
+
 				rawTools = append(rawTools, raw)
+
 				continue
 			}
+
 			warnings = append(warnings, fantasy.CallWarning{
 				Type:    fantasy.CallWarningTypeUnsupportedTool,
 				Tool:    tool,
 				Message: "tool is not supported",
 			})
+
 			continue
 		}
+
 		warnings = append(warnings, fantasy.CallWarning{
 			Type:    fantasy.CallWarningTypeUnsupportedTool,
 			Tool:    tool,
@@ -858,6 +973,7 @@ func (a languageModel) toTools(tools []fantasy.Tool, toolChoice *fantasy.ToolCho
 				},
 			}
 		}
+
 		return rawTools, anthropicToolChoice, warnings, betaFlags
 	}
 
@@ -890,16 +1006,23 @@ func (a languageModel) toTools(tools []fantasy.Tool, toolChoice *fantasy.ToolCho
 			},
 		}
 	}
+
 	return rawTools, anthropicToolChoice, warnings, betaFlags
 }
 
-func toPrompt(prompt fantasy.Prompt, sendReasoningData bool) ([]anthropic.TextBlockParam, []anthropic.MessageParam, []fantasy.CallWarning) {
-	var systemBlocks []anthropic.TextBlockParam
-	var messages []anthropic.MessageParam
-	var warnings []fantasy.CallWarning
+func toPrompt(
+	prompt fantasy.Prompt,
+	sendReasoningData bool,
+) ([]anthropic.TextBlockParam, []anthropic.MessageParam, []fantasy.CallWarning) {
+	var (
+		systemBlocks []anthropic.TextBlockParam
+		messages     []anthropic.MessageParam
+		warnings     []fantasy.CallWarning
+	)
 
 	blocks := groupIntoBlocks(prompt)
 	finishedSystemBlock := false
+
 	for _, block := range blocks {
 		switch block.Role {
 		case fantasy.MessageRoleSystem:
@@ -908,50 +1031,61 @@ func toPrompt(prompt fantasy.Prompt, sendReasoningData bool) ([]anthropic.TextBl
 				// TODO: see if we need to send error here?
 				continue
 			}
+
 			finishedSystemBlock = true
+
 			for _, msg := range block.Messages {
 				for i, part := range msg.Content {
 					isLastPart := i == len(msg.Content)-1
+
 					cacheControl := GetCacheControl(part.Options())
 					if cacheControl == nil && isLastPart {
 						cacheControl = GetCacheControl(msg.ProviderOptions)
 					}
+
 					text, ok := fantasy.AsMessagePart[fantasy.TextPart](part)
 					if !ok {
 						continue
 					}
+
 					textBlock := anthropic.TextBlockParam{
 						Text: text.Text,
 					}
 					if cacheControl != nil {
 						textBlock.CacheControl = anthropic.NewCacheControlEphemeralParam()
 					}
+
 					systemBlocks = append(systemBlocks, textBlock)
 				}
 			}
 
 		case fantasy.MessageRoleUser:
 			var anthropicContent []anthropic.ContentBlockParamUnion
+
 			for _, msg := range block.Messages {
 				if msg.Role == fantasy.MessageRoleUser {
 					for i, part := range msg.Content {
 						isLastPart := i == len(msg.Content)-1
+
 						cacheControl := GetCacheControl(part.Options())
 						if cacheControl == nil && isLastPart {
 							cacheControl = GetCacheControl(msg.ProviderOptions)
 						}
+
 						switch part.GetType() {
 						case fantasy.ContentTypeText:
 							text, ok := fantasy.AsMessagePart[fantasy.TextPart](part)
 							if !ok {
 								continue
 							}
+
 							textBlock := &anthropic.TextBlockParam{
 								Text: text.Text,
 							}
 							if cacheControl != nil {
 								textBlock.CacheControl = anthropic.NewCacheControlEphemeralParam()
 							}
+
 							anthropicContent = append(anthropicContent, anthropic.ContentBlockParamUnion{
 								OfText: textBlock,
 							})
@@ -964,32 +1098,43 @@ func toPrompt(prompt fantasy.Prompt, sendReasoningData bool) ([]anthropic.TextBl
 							if !ok {
 								continue
 							}
+
 							switch {
 							case strings.HasPrefix(file.MediaType, "image/"):
 								base64Encoded := base64.StdEncoding.EncodeToString(file.Data)
+
 								imageBlock := anthropic.NewImageBlockBase64(file.MediaType, base64Encoded)
 								if cacheControl != nil {
 									imageBlock.OfImage.CacheControl = anthropic.NewCacheControlEphemeralParam()
 								}
+
 								anthropicContent = append(anthropicContent, imageBlock)
 							case file.MediaType == "application/pdf":
 								base64Encoded := base64.StdEncoding.EncodeToString(file.Data)
 								docBlock := anthropic.NewDocumentBlock(anthropic.Base64PDFSourceParam{
 									Data: base64Encoded,
 								})
-								docBlock.OfDocument.Title = anthropic.String(sanitizeAnthropicDocumentTitle(file.Filename))
+
+								docBlock.OfDocument.Title = anthropic.String(
+									sanitizeAnthropicDocumentTitle(file.Filename),
+								)
 								if cacheControl != nil {
 									docBlock.OfDocument.CacheControl = anthropic.NewCacheControlEphemeralParam()
 								}
+
 								anthropicContent = append(anthropicContent, docBlock)
 							case strings.HasPrefix(file.MediaType, "text/"):
 								documentBlock := anthropic.NewDocumentBlock(anthropic.PlainTextSourceParam{
 									Data: string(file.Data),
 								})
-								documentBlock.OfDocument.Title = anthropic.String(sanitizeAnthropicDocumentTitle(file.Filename))
+
+								documentBlock.OfDocument.Title = anthropic.String(
+									sanitizeAnthropicDocumentTitle(file.Filename),
+								)
 								if cacheControl != nil {
 									documentBlock.OfDocument.CacheControl = anthropic.NewCacheControlEphemeralParam()
 								}
+
 								anthropicContent = append(anthropicContent, documentBlock)
 							default:
 								warnings = append(warnings, fantasy.CallWarning{
@@ -1002,23 +1147,29 @@ func toPrompt(prompt fantasy.Prompt, sendReasoningData bool) ([]anthropic.TextBl
 				} else if msg.Role == fantasy.MessageRoleTool {
 					for i, part := range msg.Content {
 						isLastPart := i == len(msg.Content)-1
+
 						cacheControl := GetCacheControl(part.Options())
 						if cacheControl == nil && isLastPart {
 							cacheControl = GetCacheControl(msg.ProviderOptions)
 						}
+
 						result, ok := fantasy.AsMessagePart[fantasy.ToolResultPart](part)
 						if !ok {
 							continue
 						}
+
 						toolResultBlock := anthropic.ToolResultBlockParam{
 							ToolUseID: result.ToolCallID,
 						}
 						switch result.Output.GetType() {
 						case fantasy.ToolResultContentTypeText:
-							content, ok := fantasy.AsToolResultOutputType[fantasy.ToolResultOutputContentText](result.Output)
+							content, ok := fantasy.AsToolResultOutputType[fantasy.ToolResultOutputContentText](
+								result.Output,
+							)
 							if !ok {
 								continue
 							}
+
 							toolResultBlock.Content = []anthropic.ToolResultBlockParamContentUnion{
 								{
 									OfText: &anthropic.TextBlockParam{
@@ -1027,10 +1178,13 @@ func toPrompt(prompt fantasy.Prompt, sendReasoningData bool) ([]anthropic.TextBl
 								},
 							}
 						case fantasy.ToolResultContentTypeMedia:
-							content, ok := fantasy.AsToolResultOutputType[fantasy.ToolResultOutputContentMedia](result.Output)
+							content, ok := fantasy.AsToolResultOutputType[fantasy.ToolResultOutputContentMedia](
+								result.Output,
+							)
 							if !ok {
 								continue
 							}
+
 							contentBlocks := []anthropic.ToolResultBlockParamContentUnion{
 								{
 									OfImage: anthropic.NewImageBlockBase64(content.MediaType, content.Data).OfImage,
@@ -1043,12 +1197,16 @@ func toPrompt(prompt fantasy.Prompt, sendReasoningData bool) ([]anthropic.TextBl
 									},
 								})
 							}
+
 							toolResultBlock.Content = contentBlocks
 						case fantasy.ToolResultContentTypeError:
-							content, ok := fantasy.AsToolResultOutputType[fantasy.ToolResultOutputContentError](result.Output)
+							content, ok := fantasy.AsToolResultOutputType[fantasy.ToolResultOutputContentError](
+								result.Output,
+							)
 							if !ok {
 								continue
 							}
+
 							toolResultBlock.Content = []anthropic.ToolResultBlockParamContentUnion{
 								{
 									OfText: &anthropic.TextBlockParam{
@@ -1058,44 +1216,54 @@ func toPrompt(prompt fantasy.Prompt, sendReasoningData bool) ([]anthropic.TextBl
 							}
 							toolResultBlock.IsError = param.NewOpt(true)
 						}
+
 						if cacheControl != nil {
 							toolResultBlock.CacheControl = anthropic.NewCacheControlEphemeralParam()
 						}
+
 						anthropicContent = append(anthropicContent, anthropic.ContentBlockParamUnion{
 							OfToolResult: &toolResultBlock,
 						})
 					}
 				}
 			}
+
 			if !hasVisibleUserContent(anthropicContent) {
 				warnings = append(warnings, fantasy.CallWarning{
 					Type:    fantasy.CallWarningTypeOther,
 					Message: "dropping empty user message (contains neither user-facing content nor tool results)",
 				})
+
 				continue
 			}
+
 			messages = append(messages, anthropic.NewUserMessage(anthropicContent...))
 		case fantasy.MessageRoleAssistant:
 			var anthropicContent []anthropic.ContentBlockParamUnion
+
 			for _, msg := range block.Messages {
 				for i, part := range msg.Content {
 					isLastPart := i == len(msg.Content)-1
+
 					cacheControl := GetCacheControl(part.Options())
 					if cacheControl == nil && isLastPart {
 						cacheControl = GetCacheControl(msg.ProviderOptions)
 					}
+
 					switch part.GetType() {
 					case fantasy.ContentTypeText:
 						text, ok := fantasy.AsMessagePart[fantasy.TextPart](part)
 						if !ok {
 							continue
 						}
+
 						textBlock := &anthropic.TextBlockParam{
 							Text: text.Text,
 						}
 						if cacheControl != nil {
 							textBlock.CacheControl = anthropic.NewCacheControlEphemeralParam()
 						}
+
 						anthropicContent = append(anthropicContent, anthropic.ContentBlockParamUnion{
 							OfText: textBlock,
 						})
@@ -1104,31 +1272,42 @@ func toPrompt(prompt fantasy.Prompt, sendReasoningData bool) ([]anthropic.TextBl
 						if !ok {
 							continue
 						}
+
 						if !sendReasoningData {
 							warnings = append(warnings, fantasy.CallWarning{
 								Type:    fantasy.CallWarningTypeOther,
 								Message: "sending reasoning content is disabled for this model",
 							})
+
 							continue
 						}
+
 						reasoningMetadata := GetReasoningMetadata(part.Options())
 						if reasoningMetadata == nil {
 							warnings = append(warnings, fantasy.CallWarning{
 								Type:    fantasy.CallWarningTypeOther,
 								Message: "unsupported reasoning metadata",
 							})
+
 							continue
 						}
 
 						if reasoningMetadata.Signature != "" {
-							anthropicContent = append(anthropicContent, anthropic.NewThinkingBlock(reasoningMetadata.Signature, reasoning.Text))
+							anthropicContent = append(
+								anthropicContent,
+								anthropic.NewThinkingBlock(reasoningMetadata.Signature, reasoning.Text),
+							)
 						} else if reasoningMetadata.RedactedData != "" {
-							anthropicContent = append(anthropicContent, anthropic.NewRedactedThinkingBlock(reasoningMetadata.RedactedData))
+							anthropicContent = append(
+								anthropicContent,
+								anthropic.NewRedactedThinkingBlock(reasoningMetadata.RedactedData),
+							)
 						} else {
 							warnings = append(warnings, fantasy.CallWarning{
 								Type:    fantasy.CallWarningTypeOther,
 								Message: "unsupported reasoning metadata",
 							})
+
 							continue
 						}
 					case fantasy.ContentTypeToolCall:
@@ -1136,6 +1315,7 @@ func toPrompt(prompt fantasy.Prompt, sendReasoningData bool) ([]anthropic.TextBl
 						if !ok {
 							continue
 						}
+
 						if toolCall.ProviderExecuted {
 							// Reconstruct server_tool_use block for
 							// multi-turn round-tripping.
@@ -1143,6 +1323,7 @@ func toPrompt(prompt fantasy.Prompt, sendReasoningData bool) ([]anthropic.TextBl
 							if warning != nil {
 								warnings = append(warnings, *warning)
 							}
+
 							anthropicContent = append(anthropicContent, anthropic.ContentBlockParamUnion{
 								OfServerToolUse: &anthropic.ServerToolUseBlockParam{
 									ID:    toolCall.ToolCallID,
@@ -1150,33 +1331,44 @@ func toPrompt(prompt fantasy.Prompt, sendReasoningData bool) ([]anthropic.TextBl
 									Input: inputAny,
 								},
 							})
+
 							continue
 						}
+
 						inputMap, warning := decodeToolCallInputMap(toolCall)
 						if warning != nil {
 							warnings = append(warnings, *warning)
 						}
+
 						toolUseBlock := anthropic.NewToolUseBlock(toolCall.ToolCallID, inputMap, toolCall.ToolName)
 						if cacheControl != nil {
 							toolUseBlock.OfToolUse.CacheControl = anthropic.NewCacheControlEphemeralParam()
 						}
+
 						anthropicContent = append(anthropicContent, toolUseBlock)
 					case fantasy.ContentTypeToolResult:
 						result, ok := fantasy.AsMessagePart[fantasy.ToolResultPart](part)
 						if !ok {
 							continue
 						}
+
 						if result.ProviderExecuted {
 							// Reconstruct web_search_tool_result blocks,
 							// including encrypted content and errors, for
 							// round-tripping.
 							searchMeta := &WebSearchResultMetadata{}
+
 							if webMeta, ok := result.ProviderOptions[Name]; ok {
 								if typed, ok := webMeta.(*WebSearchResultMetadata); ok {
 									searchMeta = typed
 								}
 							}
-							anthropicContent = append(anthropicContent, buildWebSearchToolResultBlock(result.ToolCallID, searchMeta))
+
+							anthropicContent = append(
+								anthropicContent,
+								buildWebSearchToolResultBlock(result.ToolCallID, searchMeta),
+							)
+
 							continue
 						}
 					case fantasy.ContentTypeSource: // Source content from web search results is not a
@@ -1185,16 +1377,20 @@ func toPrompt(prompt fantasy.Prompt, sendReasoningData bool) ([]anthropic.TextBl
 					}
 				}
 			}
+
 			if !hasVisibleAssistantContent(anthropicContent) {
 				warnings = append(warnings, fantasy.CallWarning{
 					Type:    fantasy.CallWarningTypeOther,
 					Message: "dropping empty assistant message (contains neither user-facing content nor tool calls)",
 				})
+
 				continue
 			}
+
 			messages = append(messages, anthropic.NewAssistantMessage(anthropicContent...))
 		}
 	}
+
 	return systemBlocks, messages, warnings
 }
 
@@ -1204,15 +1400,18 @@ func hasVisibleUserContent(content []anthropic.ContentBlockParamUnion) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
 func hasVisibleAssistantContent(content []anthropic.ContentBlockParamUnion) bool {
 	for _, block := range content {
-		if block.OfText != nil || block.OfToolUse != nil || block.OfServerToolUse != nil || block.OfWebSearchToolResult != nil {
+		if block.OfText != nil || block.OfToolUse != nil || block.OfServerToolUse != nil ||
+			block.OfWebSearchToolResult != nil {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -1226,19 +1425,23 @@ func decodeToolCallInputMap(toolCall fantasy.ToolCallPart) (map[string]any, *fan
 	if strings.TrimSpace(toolCall.Input) == "" {
 		return map[string]any{}, nil
 	}
+
 	var inputMap map[string]any
 	if err := json.Unmarshal([]byte(toolCall.Input), &inputMap); err != nil {
 		return map[string]any{}, &fantasy.CallWarning{
 			Type: fantasy.CallWarningTypeOther,
 			Message: fmt.Sprintf(
 				"tool call %q has malformed input JSON; emitting empty arguments to preserve tool_use ↔ tool_result pairing: %s",
-				toolCall.ToolCallID, err,
+				toolCall.ToolCallID,
+				err,
 			),
 		}
 	}
+
 	if inputMap == nil {
 		return map[string]any{}, nil
 	}
+
 	return inputMap, nil
 }
 
@@ -1249,23 +1452,30 @@ func decodeToolCallInputAny(toolCall fantasy.ToolCallPart) (any, *fantasy.CallWa
 	if strings.TrimSpace(toolCall.Input) == "" {
 		return nil, nil
 	}
+
 	var inputAny any
 	if err := json.Unmarshal([]byte(toolCall.Input), &inputAny); err != nil {
 		return nil, &fantasy.CallWarning{
 			Type: fantasy.CallWarningTypeOther,
 			Message: fmt.Sprintf(
 				"server tool call %q has malformed input JSON; emitting empty arguments to preserve tool_use ↔ tool_result pairing: %s",
-				toolCall.ToolCallID, err,
+				toolCall.ToolCallID,
+				err,
 			),
 		}
 	}
+
 	return inputAny, nil
 }
 
 // buildWebSearchToolResultBlock constructs an Anthropic
 // web_search_tool_result content block from structured metadata.
-func buildWebSearchToolResultBlock(toolCallID string, searchMeta *WebSearchResultMetadata) anthropic.ContentBlockParamUnion {
+func buildWebSearchToolResultBlock(
+	toolCallID string,
+	searchMeta *WebSearchResultMetadata,
+) anthropic.ContentBlockParamUnion {
 	var content anthropic.WebSearchToolResultBlockParamContentUnion
+
 	switch {
 	case searchMeta != nil && len(searchMeta.Results) > 0:
 		resultBlocks := make([]anthropic.WebSearchResultBlockParam, 0, len(searchMeta.Results))
@@ -1278,8 +1488,10 @@ func buildWebSearchToolResultBlock(toolCallID string, searchMeta *WebSearchResul
 			if r.PageAge != "" {
 				block.PageAge = param.NewOpt(r.PageAge)
 			}
+
 			resultBlocks = append(resultBlocks, block)
 		}
+
 		content = anthropic.WebSearchToolResultBlockParamContentUnion{
 			OfWebSearchToolResultBlockItem: resultBlocks,
 		}
@@ -1292,6 +1504,7 @@ func buildWebSearchToolResultBlock(toolCallID string, searchMeta *WebSearchResul
 			OfWebSearchToolResultBlockItem: []anthropic.WebSearchResultBlockParam{},
 		}
 	}
+
 	return anthropic.ContentBlockParamUnion{
 		OfWebSearchToolResult: &anthropic.WebSearchToolResultBlockParam{
 			ToolUseID: toolCallID,
@@ -1324,17 +1537,20 @@ func (a languageModel) Generate(ctx context.Context, call fantasy.Call) (*fantas
 	if err != nil {
 		return nil, err
 	}
+
 	reqOpts := buildRequestOptions(call, rawTools, betaFlags)
 
 	response, err := a.client.Messages.New(ctx, *params, reqOpts...)
 	if err != nil {
 		return nil, toProviderErr(err)
 	}
+
 	if response == nil {
 		return nil, &fantasy.Error{Title: "no response", Message: "provider returned nil response"}
 	}
 
 	var content []fantasy.Content
+
 	for _, block := range response.Content {
 		switch block.Type {
 		case "text":
@@ -1342,6 +1558,7 @@ func (a languageModel) Generate(ctx context.Context, call fantasy.Call) (*fantas
 			if !ok {
 				continue
 			}
+
 			content = append(content, fantasy.TextContent{
 				Text: text.Text,
 			})
@@ -1350,6 +1567,7 @@ func (a languageModel) Generate(ctx context.Context, call fantasy.Call) (*fantas
 			if !ok {
 				continue
 			}
+
 			content = append(content, fantasy.ReasoningContent{
 				Text: reasoning.Thinking,
 				ProviderMetadata: fantasy.ProviderMetadata{
@@ -1363,6 +1581,7 @@ func (a languageModel) Generate(ctx context.Context, call fantasy.Call) (*fantas
 			if !ok {
 				continue
 			}
+
 			content = append(content, fantasy.ReasoningContent{
 				Text: "",
 				ProviderMetadata: fantasy.ProviderMetadata{
@@ -1376,6 +1595,7 @@ func (a languageModel) Generate(ctx context.Context, call fantasy.Call) (*fantas
 			if !ok {
 				continue
 			}
+
 			content = append(content, fantasy.ToolCallContent{
 				ToolCallID:       toolUse.ID,
 				ToolName:         toolUse.Name,
@@ -1387,10 +1607,12 @@ func (a languageModel) Generate(ctx context.Context, call fantasy.Call) (*fantas
 			if !ok {
 				continue
 			}
+
 			var inputStr string
 			if b, err := json.Marshal(serverToolUse.Input); err == nil {
 				inputStr = string(b)
 			}
+
 			content = append(content, fantasy.ToolCallContent{
 				ToolCallID:       serverToolUse.ID,
 				ToolName:         string(serverToolUse.Name),
@@ -1411,6 +1633,7 @@ func (a languageModel) Generate(ctx context.Context, call fantasy.Call) (*fantas
 			}
 			if items := webSearchResult.Content.OfWebSearchResultBlockArray; len(items) > 0 {
 				var metadataResults []WebSearchResultItem
+
 				for _, item := range items {
 					content = append(content, fantasy.SourceContent{
 						SourceType: fantasy.SourceTypeURL,
@@ -1425,6 +1648,7 @@ func (a languageModel) Generate(ctx context.Context, call fantasy.Call) (*fantas
 						PageAge:          item.PageAge,
 					})
 				}
+
 				toolResult.ProviderMetadata = fantasy.ProviderMetadata{
 					Name: &WebSearchResultMetadata{
 						Results: metadataResults,
@@ -1437,6 +1661,7 @@ func (a languageModel) Generate(ctx context.Context, call fantasy.Call) (*fantas
 					},
 				}
 			}
+
 			content = append(content, toolResult)
 		}
 	}
@@ -1467,11 +1692,15 @@ func (a languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 
 	stream := a.client.Messages.NewStreaming(ctx, *params, reqOpts...)
 	acc := anthropic.Message{}
+
 	return func(yield func(fantasy.StreamPart) bool) {
 		var receivedAt time.Time
+
 		emit := yield
+
 		yield = func(part fantasy.StreamPart) bool {
 			part.ReceivedAt = receivedAt
+
 			return emit(part)
 		}
 		if len(warnings) > 0 {
@@ -1494,7 +1723,9 @@ func (a languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 			if receivedAt.IsZero() {
 				receivedAt = time.Now()
 			}
+
 			chunk := stream.Current()
+
 			_ = acc.Accumulate(chunk)
 			switch chunk.Type {
 			case "content_block_start":
@@ -1506,25 +1737,26 @@ func (a languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 						providerExecuted: contentBlockType == "server_tool_use",
 					}
 				}
+
 				switch contentBlockType {
 				case "text":
 					if !yield(fantasy.StreamPart{
 						Type: fantasy.StreamPartTypeTextStart,
-						ID:   fmt.Sprintf("%d", chunk.Index),
+						ID:   strconv.FormatInt(chunk.Index, 10),
 					}) {
 						return
 					}
 				case "thinking":
 					if !yield(fantasy.StreamPart{
 						Type: fantasy.StreamPartTypeReasoningStart,
-						ID:   fmt.Sprintf("%d", chunk.Index),
+						ID:   strconv.FormatInt(chunk.Index, 10),
 					}) {
 						return
 					}
 				case "redacted_thinking":
 					if !yield(fantasy.StreamPart{
 						Type:             fantasy.StreamPartTypeReasoningStart,
-						ID:               fmt.Sprintf("%d", chunk.Index),
+						ID:               strconv.FormatInt(chunk.Index, 10),
 						ProviderMetadata: reasoningProviderMetadata("", chunk.ContentBlock.Data),
 					}) {
 						return
@@ -1554,27 +1786,31 @@ func (a languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 				// that dropped the block cannot swallow the call.
 				if open, ok := openToolBlocks[chunk.Index]; ok {
 					delete(openToolBlocks, chunk.Index)
+
 					if !open.close(acc, chunk.Index, yield) {
 						return
 					}
+
 					continue
 				}
+
 				if len(acc.Content)-1 < int(chunk.Index) {
 					continue
 				}
+
 				contentBlock := acc.Content[int(chunk.Index)]
 				switch contentBlock.Type {
 				case "text":
 					if !yield(fantasy.StreamPart{
 						Type: fantasy.StreamPartTypeTextEnd,
-						ID:   fmt.Sprintf("%d", chunk.Index),
+						ID:   strconv.FormatInt(chunk.Index, 10),
 					}) {
 						return
 					}
 				case "thinking":
 					if !yield(fantasy.StreamPart{
 						Type:             fantasy.StreamPartTypeReasoningEnd,
-						ID:               fmt.Sprintf("%d", chunk.Index),
+						ID:               strconv.FormatInt(chunk.Index, 10),
 						ProviderMetadata: reasoningProviderMetadata(contentBlock.Signature, ""),
 					}) {
 						return
@@ -1582,7 +1818,7 @@ func (a languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 				case "redacted_thinking":
 					if !yield(fantasy.StreamPart{
 						Type:             fantasy.StreamPartTypeReasoningEnd,
-						ID:               fmt.Sprintf("%d", chunk.Index),
+						ID:               strconv.FormatInt(chunk.Index, 10),
 						ProviderMetadata: reasoningProviderMetadata("", contentBlock.Data),
 					}) {
 						return
@@ -1596,8 +1832,11 @@ func (a languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 					// which corrupts JSON.raw for inline union types like
 					// WebSearchToolResultBlockContentUnion. The struct fields
 					// themselves remain correctly populated from content_block_start.
-					var metadataResults []WebSearchResultItem
-					var providerMeta fantasy.ProviderMetadata
+					var (
+						metadataResults []WebSearchResultItem
+						providerMeta    fantasy.ProviderMetadata
+					)
+
 					if items := contentBlock.Content.OfWebSearchResultBlockArray; len(items) > 0 {
 						for _, item := range items {
 							if !yield(fantasy.StreamPart{
@@ -1609,6 +1848,7 @@ func (a languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 							}) {
 								return
 							}
+
 							metadataResults = append(metadataResults, WebSearchResultItem{
 								URL:              item.URL,
 								Title:            item.Title,
@@ -1617,6 +1857,7 @@ func (a languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 							})
 						}
 					}
+
 					if len(metadataResults) > 0 {
 						providerMeta = fantasy.ProviderMetadata{
 							Name: &WebSearchResultMetadata{
@@ -1630,6 +1871,7 @@ func (a languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 							},
 						}
 					}
+
 					if !yield(fantasy.StreamPart{
 						Type:             fantasy.StreamPartTypeToolResult,
 						ID:               contentBlock.ToolUseID,
@@ -1645,7 +1887,7 @@ func (a languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 				case "text_delta":
 					if !yield(fantasy.StreamPart{
 						Type:  fantasy.StreamPartTypeTextDelta,
-						ID:    fmt.Sprintf("%d", chunk.Index),
+						ID:    strconv.FormatInt(chunk.Index, 10),
 						Delta: chunk.Delta.Text,
 					}) {
 						return
@@ -1653,7 +1895,7 @@ func (a languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 				case "thinking_delta":
 					if !yield(fantasy.StreamPart{
 						Type:  fantasy.StreamPartTypeReasoningDelta,
-						ID:    fmt.Sprintf("%d", chunk.Index),
+						ID:    strconv.FormatInt(chunk.Index, 10),
 						Delta: chunk.Delta.Thinking,
 					}) {
 						return
@@ -1661,7 +1903,7 @@ func (a languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 				case "signature_delta":
 					if !yield(fantasy.StreamPart{
 						Type: fantasy.StreamPartTypeReasoningDelta,
-						ID:   fmt.Sprintf("%d", chunk.Index),
+						ID:   strconv.FormatInt(chunk.Index, 10),
 						ProviderMetadata: fantasy.ProviderMetadata{
 							Name: &ReasoningOptionMetadata{
 								Signature: chunk.Delta.Signature,
@@ -1678,7 +1920,9 @@ func (a languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 					if !ok {
 						continue
 					}
+
 					open.input.WriteString(chunk.Delta.PartialJSON)
+
 					if !yield(fantasy.StreamPart{
 						Type:          fantasy.StreamPartTypeToolInputDelta,
 						ID:            open.id,
@@ -1705,6 +1949,7 @@ func (a languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 				Type:  fantasy.StreamPartTypeError,
 				Error: toProviderErr(err),
 			})
+
 			return
 		}
 
@@ -1716,10 +1961,12 @@ func (a languageModel) Stream(ctx context.Context, call fantasy.Call) (fantasy.S
 			if err == nil {
 				err = fantasy.NewIncompleteStreamError()
 			}
+
 			yield(fantasy.StreamPart{
 				Type:  fantasy.StreamPartTypeError,
 				Error: err,
 			})
+
 			return
 		}
 
@@ -1769,6 +2016,7 @@ func (o *openToolBlock) close(acc anthropic.Message, index int64, yield func(fan
 	}) {
 		return false
 	}
+
 	return yield(fantasy.StreamPart{
 		Type:             fantasy.StreamPartTypeToolCall,
 		ID:               o.id,
@@ -1798,6 +2046,7 @@ func (o *openToolBlock) arguments(acc anthropic.Message, index int64) string {
 			}
 		}
 	}
+
 	return "{}"
 }
 
@@ -1812,7 +2061,10 @@ func (a languageModel) GenerateObject(ctx context.Context, call fantasy.ObjectCa
 }
 
 // StreamObject implements fantasy.LanguageModel.
-func (a languageModel) StreamObject(ctx context.Context, call fantasy.ObjectCall) (fantasy.ObjectStreamResponse, error) {
+func (a languageModel) StreamObject(
+	ctx context.Context,
+	call fantasy.ObjectCall,
+) (fantasy.ObjectStreamResponse, error) {
 	switch a.options.objectMode {
 	case fantasy.ObjectModeText:
 		return object.StreamWithText(ctx, a, call)

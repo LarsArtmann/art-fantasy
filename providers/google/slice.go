@@ -7,5 +7,6 @@ func depointerSlice[T any](s []*T) []T {
 			result = append(result, *v)
 		}
 	}
+
 	return result
 }

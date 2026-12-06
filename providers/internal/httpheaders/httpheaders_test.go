@@ -22,6 +22,7 @@ func TestDefaultUserAgent(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
 			got := DefaultUserAgent(tt.version)
 			assert.Equal(t, tt.want, got)
 		})
@@ -33,6 +34,7 @@ func TestResolveHeaders_Precedence(t *testing.T) {
 
 	t.Run("explicit UA wins over headers and default", func(t *testing.T) {
 		t.Parallel()
+
 		headers := map[string]string{"User-Agent": "from-headers"}
 		got := ResolveHeaders(headers, "explicit-ua", "default-ua")
 		assert.Equal(t, "explicit-ua", got["User-Agent"])
@@ -40,6 +42,7 @@ func TestResolveHeaders_Precedence(t *testing.T) {
 
 	t.Run("header UA wins over default", func(t *testing.T) {
 		t.Parallel()
+
 		headers := map[string]string{"User-Agent": "from-headers"}
 		got := ResolveHeaders(headers, "", "default-ua")
 		assert.Equal(t, "from-headers", got["User-Agent"])
@@ -47,12 +50,14 @@ func TestResolveHeaders_Precedence(t *testing.T) {
 
 	t.Run("default UA used when nothing else set", func(t *testing.T) {
 		t.Parallel()
+
 		got := ResolveHeaders(nil, "", "default-ua")
 		assert.Equal(t, "default-ua", got["User-Agent"])
 	})
 
 	t.Run("explicit UA wins over case-insensitive header key", func(t *testing.T) {
 		t.Parallel()
+
 		headers := map[string]string{"user-agent": "from-headers"}
 		got := ResolveHeaders(headers, "explicit-ua", "default-ua")
 		assert.Equal(t, "explicit-ua", got["User-Agent"])
@@ -62,6 +67,7 @@ func TestResolveHeaders_Precedence(t *testing.T) {
 
 	t.Run("case-insensitive header key canonicalized when no explicit UA", func(t *testing.T) {
 		t.Parallel()
+
 		headers := map[string]string{"user-agent": "from-headers"}
 		got := ResolveHeaders(headers, "", "default-ua")
 		assert.Equal(t, "from-headers", got["User-Agent"])
@@ -99,6 +105,7 @@ func TestResolveHeaders_DuplicateCaseInsensitiveKeys(t *testing.T) {
 
 	t.Run("explicit UA removes all variants", func(t *testing.T) {
 		t.Parallel()
+
 		headers := map[string]string{
 			"User-Agent": "canonical",
 			"user-agent": "lowercase",
@@ -111,6 +118,7 @@ func TestResolveHeaders_DuplicateCaseInsensitiveKeys(t *testing.T) {
 
 	t.Run("no explicit UA collapses to single canonical key", func(t *testing.T) {
 		t.Parallel()
+
 		headers := map[string]string{
 			"User-Agent": "canonical",
 			"user-agent": "lowercase",
@@ -118,6 +126,7 @@ func TestResolveHeaders_DuplicateCaseInsensitiveKeys(t *testing.T) {
 		got := ResolveHeaders(headers, "", "default")
 		_, hasLower := got["user-agent"]
 		hasCanonical := got["User-Agent"]
+
 		assert.False(t, hasLower, "non-canonical key should be removed")
 		assert.NotEmpty(t, hasCanonical, "canonical User-Agent key must exist")
 	})
@@ -138,6 +147,7 @@ func TestCallUserAgent(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+
 			ua, ok := CallUserAgent(tt.callUA)
 			assert.Equal(t, tt.wantOK, ok)
 			assert.Equal(t, tt.wantUA, ua)

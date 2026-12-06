@@ -3,7 +3,7 @@ package providertests
 import (
 	"cmp"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"os"
 	"testing"
@@ -23,16 +23,21 @@ func TestAnthropicCommon(t *testing.T) {
 	for _, m := range anthropicTestModels {
 		pairs = append(pairs, builderPair{m.name, anthropicBuilder(m.model), nil, nil})
 	}
+
 	testCommon(t, pairs)
 }
 
-func addAnthropicCaching(ctx context.Context, options fantasy.PrepareStepFunctionOptions) (context.Context, fantasy.PrepareStepResult, error) {
+func addAnthropicCaching(
+	ctx context.Context,
+	options fantasy.PrepareStepFunctionOptions,
+) (context.Context, fantasy.PrepareStepResult, error) {
 	prepared := fantasy.PrepareStepResult{}
 	prepared.Messages = options.Messages
 
 	for i := range prepared.Messages {
 		prepared.Messages[i].ProviderOptions = nil
 	}
+
 	providerOption := fantasy.ProviderOptions{
 		anthropic.Name: &anthropic.ProviderCacheControlOptions{
 			CacheControl: anthropic.CacheControl{Type: "ephemeral"},
@@ -40,6 +45,7 @@ func addAnthropicCaching(ctx context.Context, options fantasy.PrepareStepFunctio
 	}
 
 	lastSystemRoleInx := 0
+
 	systemMessageUpdated := false
 	for i, msg := range prepared.Messages {
 		// only add cache control to the last message
@@ -54,6 +60,7 @@ func addAnthropicCaching(ctx context.Context, options fantasy.PrepareStepFunctio
 			prepared.Messages[i].ProviderOptions = providerOption
 		}
 	}
+
 	return ctx, prepared, nil
 }
 
@@ -62,6 +69,7 @@ func TestAnthropicCommonWithCacheControl(t *testing.T) {
 	for _, m := range anthropicTestModels {
 		pairs = append(pairs, builderPair{m.name, anthropicBuilder(m.model), nil, addAnthropicCaching})
 	}
+
 	testCommon(t, pairs)
 }
 
@@ -73,13 +81,17 @@ func TestAnthropicThinking(t *testing.T) {
 			},
 		},
 	}
+
 	var pairs []builderPair
+
 	for _, m := range anthropicTestModels {
 		if !m.reasoning {
 			continue
 		}
+
 		pairs = append(pairs, builderPair{m.name, anthropicBuilder(m.model), opts, nil})
 	}
+
 	testThinking(t, pairs, testAnthropicThinking)
 }
 
@@ -91,13 +103,17 @@ func TestAnthropicThinkingWithCacheControl(t *testing.T) {
 			},
 		},
 	}
+
 	var pairs []builderPair
+
 	for _, m := range anthropicTestModels {
 		if !m.reasoning {
 			continue
 		}
+
 		pairs = append(pairs, builderPair{m.name, anthropicBuilder(m.model), opts, addAnthropicCaching})
 	}
+
 	testThinking(t, pairs, testAnthropicThinking)
 }
 
@@ -106,6 +122,7 @@ func TestAnthropicObjectGeneration(t *testing.T) {
 	for _, m := range anthropicTestModels {
 		pairs = append(pairs, builderPair{m.name, anthropicBuilder(m.model), nil, nil})
 	}
+
 	testObjectGeneration(t, pairs)
 }
 
@@ -118,10 +135,12 @@ func testAnthropicThinking(t *testing.T, result *fantasy.AgentResult) {
 			for _, content := range msg.Content {
 				if content.GetType() == fantasy.ContentTypeReasoning {
 					reasoningContentCount += 1
+
 					reasoningContent, ok := fantasy.AsContentType[fantasy.ReasoningPart](content)
 					if !ok {
 						continue
 					}
+
 					if len(reasoningContent.ProviderOptions) == 0 {
 						continue
 					}
@@ -130,9 +149,11 @@ func testAnthropicThinking(t *testing.T, result *fantasy.AgentResult) {
 					if !ok {
 						continue
 					}
+
 					if reasoningContent.Text != "" {
 						if typed, ok := anthropicReasoningMetadata.(*anthropic.ReasoningOptionMetadata); ok {
 							require.NotEmpty(t, typed.Signature)
+
 							signaturesCount += 1
 						}
 					}
@@ -140,8 +161,9 @@ func testAnthropicThinking(t *testing.T, result *fantasy.AgentResult) {
 			}
 		}
 	}
-	require.Greater(t, reasoningContentCount, 0)
-	require.Greater(t, signaturesCount, 0)
+
+	require.Positive(t, reasoningContentCount)
+	require.Positive(t, signaturesCount)
 	require.Equal(t, reasoningContentCount, signaturesCount)
 }
 
@@ -154,6 +176,7 @@ func anthropicBuilder(model string) builderFunc {
 		if err != nil {
 			return nil, err
 		}
+
 		return provider.LanguageModel(t.Context(), model)
 	}
 }
@@ -187,8 +210,11 @@ func TestAnthropicWebSearch(t *testing.T) {
 		require.Contains(t, got, "Tokyo", "response should mention Tokyo")
 
 		// Walk the steps and verify web search content was produced.
-		var sources []fantasy.SourceContent
-		var providerToolCalls []fantasy.ToolCallContent
+		var (
+			sources           []fantasy.SourceContent
+			providerToolCalls []fantasy.ToolCallContent
+		)
+
 		for _, step := range result.Steps {
 			for _, c := range step.Content {
 				switch v := c.(type) {
@@ -232,8 +258,11 @@ func TestAnthropicWebSearch(t *testing.T) {
 		require.Contains(t, got, "Tokyo", "response should mention Tokyo")
 
 		// Verify provider-executed tool calls and results in steps.
-		var providerToolCalls []fantasy.ToolCallContent
-		var providerToolResults []fantasy.ToolResultContent
+		var (
+			providerToolCalls   []fantasy.ToolCallContent
+			providerToolResults []fantasy.ToolResultContent
+		)
+
 		for _, step := range result.Steps {
 			for _, c := range step.Content {
 				switch v := c.(type) {
@@ -248,6 +277,7 @@ func TestAnthropicWebSearch(t *testing.T) {
 				}
 			}
 		}
+
 		require.NotEmpty(t, providerToolCalls, "should have provider-executed tool calls")
 		require.Equal(t, "web_search", providerToolCalls[0].ToolName)
 		require.NotEmpty(t, providerToolResults, "should have provider-executed tool results")
@@ -256,9 +286,12 @@ func TestAnthropicWebSearch(t *testing.T) {
 		// This verifies that the web_search_tool_result block
 		// round-trips correctly through toPrompt.
 		var history fantasy.Prompt
+
 		history = append(history, fantasy.Message{
-			Role:    fantasy.MessageRoleUser,
-			Content: []fantasy.MessagePart{fantasy.TextPart{Text: "What is the current population of Tokyo? Cite your source."}},
+			Role: fantasy.MessageRoleUser,
+			Content: []fantasy.MessagePart{
+				fantasy.TextPart{Text: "What is the current population of Tokyo? Cite your source."},
+			},
 		})
 		for _, step := range result.Steps {
 			history = append(history, step.Messages...)
@@ -287,6 +320,7 @@ func TestAnthropicComputerUse(t *testing.T) {
 		model       string
 		toolVersion anthropic.ComputerUseToolVersion
 	}
+
 	computerUseModels := []computerUseModel{
 		{"claude-sonnet-4", "claude-sonnet-4-20250514", anthropic.ComputerUse20250124},
 		{"claude-opus-4-6", "claude-opus-4-6", anthropic.ComputerUse20251124},
@@ -308,8 +342,14 @@ func TestAnthropicComputerUse(t *testing.T) {
 				// First call: expect a screenshot tool call.
 				resp, err := model.Generate(t.Context(), fantasy.Call{
 					Prompt: fantasy.Prompt{
-						{Role: fantasy.MessageRoleSystem, Content: []fantasy.MessagePart{fantasy.TextPart{Text: "You are a helpful assistant"}}},
-						{Role: fantasy.MessageRoleUser, Content: []fantasy.MessagePart{fantasy.TextPart{Text: "Take a screenshot of the desktop"}}},
+						{
+							Role:    fantasy.MessageRoleSystem,
+							Content: []fantasy.MessagePart{fantasy.TextPart{Text: "You are a helpful assistant"}},
+						},
+						{
+							Role:    fantasy.MessageRoleUser,
+							Content: []fantasy.MessagePart{fantasy.TextPart{Text: "Take a screenshot of the desktop"}},
+						},
 					},
 					Tools: []fantasy.Tool{cuTool},
 				})
@@ -324,8 +364,14 @@ func TestAnthropicComputerUse(t *testing.T) {
 				// Second call: send the tool result back, expect text.
 				resp2, err := model.Generate(t.Context(), fantasy.Call{
 					Prompt: fantasy.Prompt{
-						{Role: fantasy.MessageRoleSystem, Content: []fantasy.MessagePart{fantasy.TextPart{Text: "You are a helpful assistant"}}},
-						{Role: fantasy.MessageRoleUser, Content: []fantasy.MessagePart{fantasy.TextPart{Text: "Take a screenshot of the desktop"}}},
+						{
+							Role:    fantasy.MessageRoleSystem,
+							Content: []fantasy.MessagePart{fantasy.TextPart{Text: "You are a helpful assistant"}},
+						},
+						{
+							Role:    fantasy.MessageRoleUser,
+							Content: []fantasy.MessagePart{fantasy.TextPart{Text: "Take a screenshot of the desktop"}},
+						},
 						{
 							Role: fantasy.MessageRoleAssistant,
 							Content: []fantasy.MessagePart{
@@ -371,15 +417,24 @@ func TestAnthropicComputerUse(t *testing.T) {
 				// First call: stream, collect tool call.
 				stream, err := model.Stream(t.Context(), fantasy.Call{
 					Prompt: fantasy.Prompt{
-						{Role: fantasy.MessageRoleSystem, Content: []fantasy.MessagePart{fantasy.TextPart{Text: "You are a helpful assistant"}}},
-						{Role: fantasy.MessageRoleUser, Content: []fantasy.MessagePart{fantasy.TextPart{Text: "Take a screenshot of the desktop"}}},
+						{
+							Role:    fantasy.MessageRoleSystem,
+							Content: []fantasy.MessagePart{fantasy.TextPart{Text: "You are a helpful assistant"}},
+						},
+						{
+							Role:    fantasy.MessageRoleUser,
+							Content: []fantasy.MessagePart{fantasy.TextPart{Text: "Take a screenshot of the desktop"}},
+						},
 					},
 					Tools: []fantasy.Tool{cuTool},
 				})
 				require.NoError(t, err)
 
-				var toolCallID, toolCallName, toolCallInput string
-				var finishReason fantasy.FinishReason
+				var (
+					toolCallID, toolCallName, toolCallInput string
+					finishReason                            fantasy.FinishReason
+				)
+
 				stream(func(part fantasy.StreamPart) bool {
 					switch part.Type {
 					case fantasy.StreamPartTypeToolCall:
@@ -389,6 +444,7 @@ func TestAnthropicComputerUse(t *testing.T) {
 					case fantasy.StreamPartTypeFinish:
 						finishReason = part.FinishReason
 					}
+
 					return true
 				})
 
@@ -399,8 +455,14 @@ func TestAnthropicComputerUse(t *testing.T) {
 				// Second call: send tool result, stream text back.
 				stream2, err := model.Stream(t.Context(), fantasy.Call{
 					Prompt: fantasy.Prompt{
-						{Role: fantasy.MessageRoleSystem, Content: []fantasy.MessagePart{fantasy.TextPart{Text: "You are a helpful assistant"}}},
-						{Role: fantasy.MessageRoleUser, Content: []fantasy.MessagePart{fantasy.TextPart{Text: "Take a screenshot of the desktop"}}},
+						{
+							Role:    fantasy.MessageRoleSystem,
+							Content: []fantasy.MessagePart{fantasy.TextPart{Text: "You are a helpful assistant"}},
+						},
+						{
+							Role:    fantasy.MessageRoleUser,
+							Content: []fantasy.MessagePart{fantasy.TextPart{Text: "Take a screenshot of the desktop"}},
+						},
 						{
 							Role: fantasy.MessageRoleAssistant,
 							Content: []fantasy.MessagePart{
@@ -429,10 +491,12 @@ func TestAnthropicComputerUse(t *testing.T) {
 				require.NoError(t, err)
 
 				var text string
+
 				stream2(func(part fantasy.StreamPart) bool {
 					if part.Type == fantasy.StreamPartTypeTextDelta {
 						text += part.Delta
 					}
+
 					return true
 				})
 				require.NotEmpty(t, text)
@@ -452,11 +516,14 @@ var noopComputerRun = func(_ context.Context, _ fantasy.ToolCall) (fantasy.ToolR
 // so numeric values become float64 as they would in real usage.
 func jsonRoundTripTool(t *testing.T, tool fantasy.ExecutableProviderTool) fantasy.ProviderDefinedTool {
 	t.Helper()
+
 	pdt := tool.Definition()
 	data, err := json.Marshal(pdt.Args)
 	require.NoError(t, err)
+
 	var args map[string]any
 	require.NoError(t, json.Unmarshal(data, &args))
 	pdt.Args = args
+
 	return pdt
 }

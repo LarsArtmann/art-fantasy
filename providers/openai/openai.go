@@ -60,9 +60,11 @@ func New(opts ...Option) (fantasy.Provider, error) {
 	if providerOptions.organization != "" {
 		providerOptions.headers["OpenAi-Organization"] = providerOptions.organization
 	}
+
 	if providerOptions.project != "" {
 		providerOptions.headers["OpenAi-Project"] = providerOptions.project
 	}
+
 	if len(providerOptions.requestEncodings) > 0 {
 		// One compressor for the whole provider: every model built from it
 		// shares what the server accepted rather than re-learning it.
@@ -165,6 +167,7 @@ func WithObjectMode(om fantasy.ObjectMode) Option {
 		if om == fantasy.ObjectModeJSON {
 			om = fantasy.ObjectModeAuto
 		}
+
 		o.objectMode = om
 	}
 }
@@ -177,11 +180,13 @@ func (o *provider) LanguageModel(_ context.Context, modelID string) (fantasy.Lan
 	if o.options.apiKey != "" {
 		openaiClientOptions = append(openaiClientOptions, option.WithAPIKey(o.options.apiKey))
 	}
+
 	if o.options.baseURL != "" {
 		openaiClientOptions = append(openaiClientOptions, option.WithBaseURL(o.options.baseURL))
 	}
 
 	defaultUA := httpheaders.DefaultUserAgent(fantasy.Version)
+
 	resolved := httpheaders.ResolveHeaders(o.options.headers, o.options.userAgent, defaultUA)
 	for key, value := range resolved {
 		openaiClientOptions = append(openaiClientOptions, option.WithHeader(key, value))
@@ -191,6 +196,7 @@ func (o *provider) LanguageModel(_ context.Context, modelID string) (fantasy.Lan
 	if o.options.requestCompressor != nil {
 		httpClient = withRequestCompression(httpClient, o.options.requestCompressor)
 	}
+
 	if httpClient != nil {
 		openaiClientOptions = append(openaiClientOptions, option.WithHTTPClient(httpClient))
 	}
@@ -208,7 +214,13 @@ func (o *provider) LanguageModel(_ context.Context, modelID string) (fantasy.Lan
 		// The responses language model has its own parameter and usage
 		// handling; of the language model options, only the header hook
 		// is shared with the chat completions model.
-		return newResponsesLanguageModel(modelID, o.options.name, client, objectMode, languageModelHeaderFunc(o.options.languageModelOptions)), nil
+		return newResponsesLanguageModel(
+			modelID,
+			o.options.name,
+			client,
+			objectMode,
+			languageModelHeaderFunc(o.options.languageModelOptions),
+		), nil
 	}
 
 	languageModelOptions := append([]LanguageModelOption{}, o.options.languageModelOptions...)
@@ -230,5 +242,6 @@ func (o *provider) isResponsesModel(modelID string) bool {
 	if o.options.responsesAPIFunc != nil {
 		return o.options.responsesAPIFunc(modelID)
 	}
+
 	return IsResponsesModel(modelID)
 }

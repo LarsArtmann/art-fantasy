@@ -24,6 +24,7 @@ func TestPrepareDocumentSampling(t *testing.T) {
 	if err != nil {
 		t.Fatalf("prepareDocument: %v", err)
 	}
+
 	if len(warnings) != 0 {
 		t.Fatalf("warnings: got %v, want none", warnings)
 	}
@@ -79,6 +80,7 @@ func TestDefaultPrepareCallFuncSampling(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DefaultPrepareCallFunc: %v", err)
 	}
+
 	if len(warnings) != 0 {
 		t.Fatalf("warnings: got %v, want none", warnings)
 	}

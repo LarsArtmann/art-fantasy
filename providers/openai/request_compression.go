@@ -88,6 +88,7 @@ func WithRequestCompression(encodings ...RequestEncoding) Option {
 		if len(encodings) == 0 {
 			encodings = []RequestEncoding{EncodingGzip}
 		}
+
 		o.requestEncodings = encodings
 	}
 }
@@ -101,14 +102,18 @@ func WithRequestCompression(encodings ...RequestEncoding) Option {
 func withRequestCompression(client option.HTTPClient, compressor *requestCompressor) option.HTTPClient {
 	switch base := client.(type) {
 	case nil:
-		return &http.Client{Transport: &compressingTransport{base: sdkDefaultTransport(), requestCompressor: compressor}}
+		return &http.Client{
+			Transport: &compressingTransport{base: sdkDefaultTransport(), requestCompressor: compressor},
+		}
 	case *http.Client:
 		transport := base.Transport
 		if transport == nil {
 			transport = http.DefaultTransport
 		}
+
 		clone := *base
 		clone.Transport = &compressingTransport{base: transport, requestCompressor: compressor}
+
 		return &clone
 	default:
 		return &compressingClient{base: client, requestCompressor: compressor}
@@ -123,8 +128,10 @@ func sdkDefaultTransport() http.RoundTripper {
 	if t, ok := http.DefaultTransport.(*http.Transport); ok {
 		t = t.Clone()
 		t.ResponseHeaderTimeout = sdkDefaultResponseHeaderTimeout
+
 		return t
 	}
+
 	return http.DefaultTransport
 }
 
@@ -149,7 +156,10 @@ type requestCompressor struct {
 // send performs one send of req, compressed when its body qualifies, falling
 // back down the preference list and finally to plain when the server's answer
 // says it could not read what it was given.
-func (c *requestCompressor) send(req *http.Request, send func(*http.Request) (*http.Response, error)) (*http.Response, error) {
+func (c *requestCompressor) send(
+	req *http.Request,
+	send func(*http.Request) (*http.Response, error),
+) (*http.Response, error) {
 	body, ok := compressedBodyCandidate(req)
 	if !ok {
 		return send(req)
@@ -163,25 +173,32 @@ func (c *requestCompressor) send(req *http.Request, send func(*http.Request) (*h
 	}
 
 	attempted := false
+
 	for i := start; i < len(c.preferences); i++ {
 		codec := requestCodecs[c.preferences[i]]
+
 		compressed, ok := codec.encode(body)
 		if !ok {
 			continue
 		}
+
 		attempted = true
 
 		res, err := send(requestWithBody(req, compressed, codec.name))
 		if err != nil {
-			return nil, err //nolint:wrapcheck // transport errors belong to the caller
+			return nil, err
 		}
+
 		if bodyRejected(res) {
 			// The server could not read this encoding. Drain and drop the
 			// rejection, then try the next one.
 			drainAndClose(res)
+
 			continue
 		}
+
 		c.settled.Store(int64(i))
+
 		return res, nil
 	}
 
@@ -190,7 +207,7 @@ func (c *requestCompressor) send(req *http.Request, send func(*http.Request) (*h
 	// caller to find out.
 	res, err := send(requestWithBody(req, body, ""))
 	if err != nil {
-		return nil, err //nolint:wrapcheck // transport errors belong to the caller
+		return nil, err
 	}
 	// Settle on plain only when an encoding was actually refused: a body
 	// every encoder declined says nothing about the server, and a plain
@@ -198,6 +215,7 @@ func (c *requestCompressor) send(req *http.Request, send func(*http.Request) (*h
 	if attempted && !bodyRejected(res) {
 		c.settled.Store(int64(len(c.preferences)))
 	}
+
 	return res, nil
 }
 
@@ -245,14 +263,17 @@ func compressedBodyCandidate(req *http.Request) ([]byte, bool) {
 	if req.Body == nil || req.Body == http.NoBody || req.GetBody == nil {
 		return nil, false
 	}
+
 	if !strings.HasPrefix(req.Header.Get("Content-Type"), "application/json") {
 		// Multipart bodies carry file attachments, which are already dense,
 		// and anything else is not the JSON this endpoint was built for.
 		return nil, false
 	}
+
 	if req.ContentLength == 0 {
 		return nil, false
 	}
+
 	if req.Header.Get("Content-Encoding") != "" {
 		// Somebody already encoded this body. Stacking another encoding on
 		// top would hand the server a body it has to undo in the right order.
@@ -269,6 +290,7 @@ func compressedBodyCandidate(req *http.Request) ([]byte, bool) {
 	if err != nil || len(content) < requestCompressionMinBytes {
 		return nil, false
 	}
+
 	return content, true
 }
 
@@ -277,19 +299,24 @@ func compressedBodyCandidate(req *http.Request) ([]byte, bool) {
 // server's inflation for nothing.
 func gzipForWire(body []byte) ([]byte, bool) {
 	buf := bytes.NewBuffer(nil)
+
 	zw, err := gzip.NewWriterLevel(buf, requestCompressionGzipLevel)
 	if err != nil {
 		return nil, false
 	}
+
 	if _, err := zw.Write(body); err != nil {
 		return nil, false
 	}
+
 	if err := zw.Close(); err != nil {
 		return nil, false
 	}
+
 	if buf.Len() >= len(body) {
 		return nil, false
 	}
+
 	return buf.Bytes(), true
 }
 
@@ -301,6 +328,7 @@ func brotliForWire(body []byte) ([]byte, bool) {
 	if err != nil || len(out) >= len(body) {
 		return nil, false
 	}
+
 	return out, true
 }
 
@@ -314,6 +342,7 @@ func requestWithBody(req *http.Request, body []byte, encoding string) *http.Requ
 	clone := req.Clone(req.Context())
 	clone.Body = io.NopCloser(bytes.NewReader(body))
 	clone.ContentLength = int64(len(body))
+
 	clone.GetBody = func() (io.ReadCloser, error) {
 		return io.NopCloser(bytes.NewReader(body)), nil
 	}
@@ -322,6 +351,7 @@ func requestWithBody(req *http.Request, body []byte, encoding string) *http.Requ
 	} else {
 		clone.Header.Del("Content-Encoding")
 	}
+
 	return clone
 }
 

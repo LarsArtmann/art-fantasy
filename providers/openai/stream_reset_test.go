@@ -34,6 +34,7 @@ func TestStreamHTTP2StreamReset(t *testing.T) {
 		panic(http.ErrAbortHandler)
 	}))
 	srv.EnableHTTP2 = true
+
 	srv.StartTLS()
 	defer srv.Close()
 
@@ -52,6 +53,7 @@ func TestStreamHTTP2StreamReset(t *testing.T) {
 	require.NoError(t, err)
 
 	var streamErr error
+
 	for part := range stream {
 		if part.Type == fantasy.StreamPartTypeError {
 			streamErr = part.Error

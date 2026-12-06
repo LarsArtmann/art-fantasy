@@ -15,6 +15,7 @@ import (
 
 func TestAzureResponsesCommon(t *testing.T) {
 	var pairs []builderPair
+
 	models := []testModel{
 		{"azure-gpt-5-mini", "gpt-5-mini", true},
 		{"azure-o4-mini", "o4-mini", true},
@@ -22,6 +23,7 @@ func TestAzureResponsesCommon(t *testing.T) {
 	for _, m := range models {
 		pairs = append(pairs, builderPair{m.name, azureReasoningBuilder(m.model), nil, nil})
 	}
+
 	testCommon(t, pairs)
 }
 
@@ -36,6 +38,7 @@ func azureReasoningBuilder(model string) builderFunc {
 		if err != nil {
 			return nil, err
 		}
+
 		return provider.LanguageModel(t.Context(), model)
 	}
 }
@@ -46,11 +49,13 @@ func TestAzureResponsesWithSummaryThinking(t *testing.T) {
 			Include: []openai.IncludeType{
 				openai.IncludeReasoningEncryptedContent,
 			},
-			ReasoningEffort:  openai.ReasoningEffortOption(openai.ReasoningEffortHigh),
+			ReasoningEffort:  new(openai.ReasoningEffortHigh),
 			ReasoningSummary: new("auto"),
 		},
 	}
+
 	var pairs []builderPair
+
 	models := []testModel{
 		{"azure-gpt-5-mini", "gpt-5-mini", true},
 	}
@@ -58,8 +63,10 @@ func TestAzureResponsesWithSummaryThinking(t *testing.T) {
 		if !m.reasoning {
 			continue
 		}
+
 		pairs = append(pairs, builderPair{m.name, azureReasoningBuilder(m.model), opts, nil})
 	}
+
 	testThinking(t, pairs, testAzureResponsesThinkingWithSummaryThinking)
 }
 
@@ -72,10 +79,12 @@ func testAzureResponsesThinkingWithSummaryThinking(t *testing.T, result *fantasy
 			for _, content := range msg.Content {
 				if content.GetType() == fantasy.ContentTypeReasoning {
 					reasoningContentCount += 1
+
 					reasoningContent, ok := fantasy.AsContentType[fantasy.ReasoningPart](content)
 					if !ok {
 						continue
 					}
+
 					if len(reasoningContent.ProviderOptions) == 0 {
 						continue
 					}
@@ -84,15 +93,18 @@ func testAzureResponsesThinkingWithSummaryThinking(t *testing.T, result *fantasy
 					if !ok {
 						continue
 					}
+
 					if typed, ok := openaiReasoningMetadata.(*openai.ResponsesReasoningMetadata); ok {
 						require.NotEmpty(t, typed.EncryptedContent)
+
 						encryptedData += 1
 					}
 				}
 			}
 		}
 	}
-	require.Greater(t, reasoningContentCount, 0)
-	require.Greater(t, encryptedData, 0)
+
+	require.Positive(t, reasoningContentCount)
+	require.Positive(t, encryptedData)
 	require.Equal(t, reasoningContentCount, encryptedData)
 }
